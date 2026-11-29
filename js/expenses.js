@@ -5,7 +5,7 @@
 // Entries are encrypted on the device (AES-GCM, key derived from the code) before upload,
 // and stored under a namespace also derived from the code, so the server holds only
 // scrambled text and never sees the code. Same trip_get/trip_put functions as the pins.
-import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202611292028';
+import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202611292037';
 
 const KEY = 'cm-trip-map-expenses';
 const SET_KEY = 'cm-trip-map-expenses-set';
@@ -118,7 +118,8 @@ export function render(head, body, view) {
   const projected = cats.reduce((t, c) => t + Math.max(c.spent, c.plan), 0);
   const top = Math.max(1, ...cats.map(c => Math.max(c.spent, c.plan)));
   const dates = [...new Set(spentItems.map(x => x.date))].sort().reverse();
-  const f = editing || { amount: '', cur: lastCur, what: '', cat: 'food', date: today(), shared: false, plan: false };
+  const again = !editing && view.again ? items.find(x => x.id === view.again) : null;   // "Same again": a copy dated today
+  const f = editing || (again ? { ...again, date: today(), plan: false } : { amount: '', cur: lastCur, what: '', cat: 'food', date: today(), shared: false, plan: false });
   const left = budget - spent, over = budget && projected > budget;
   const pct = v => Math.min(100, Math.max(0, v / (budget || 1) * 100)).toFixed(1);
 
@@ -146,13 +147,23 @@ export function render(head, body, view) {
     </div>
     ${syncHTML()}
     <p class="fine">Your spending is never shared with the trip code, the pins Export file or view-only maps.${getCode() ? '' : ' Right now it is only on this device, so save a CSV now and then as a backup.'}</p>
-  </div>${view.adding || editing ? sheetHTML(f, editing) : ''}`;
+  </div>${view.adding || editing ? sheetHTML(f, editing, recent()) : ''}`;
+}
+// The last few different things you logged, for one-tap "same again" in the add sheet.
+function recent() {
+  const seen = new Set(), out = [];
+  for (const x of [...items].filter(x => !x.plan).sort((a, b) => b.createdAt - a.createdAt)) {
+    const k = `${x.what.toLowerCase()}|${x.amount}|${x.cur}|${x.cat}`; if (seen.has(k)) continue;
+    seen.add(k); out.push(x); if (out.length === 4) break;
+  }
+  return out;
 }
 // Adding or editing happens in a sheet over the page (app.js lifts .qsheet-wrap out of the list so it covers the panel):
 // amount first with the number keyboard, currency and category one tap each, today's date already set.
-function sheetHTML(f, editing) {
+function sheetHTML(f, editing, recents = []) {
   return `<div class="qsheet-wrap form spend"><form class="qsheet xadd" data-xform novalidate role="dialog" aria-modal="true" aria-labelledby="x-sheet-t">
     <div class="qhead"><span class="qt" id="x-sheet-t">${editing ? 'Edit entry' : 'Add spending'}</span><button type="button" class="qx" data-xcancel aria-label="Close">×</button></div>
+    ${!editing && recents.length ? `<div class="xagain"><span class="eyebrow">Same again</span><div class="qchips wrap">${recents.map(x => `<button type="button" class="tchip" data-xagain="${esc(x.id)}">${esc(x.what || XCATS[x.cat].label)} · ${money(x)}</button>`).join('')}</div></div>` : ''}
     <div class="qamt"><input class="xin qbig" id="x-amount" type="text" inputmode="decimal" placeholder="0" value="${esc(f.amount)}" aria-label="Amount" autocomplete="off">
       <div class="qchips" role="radiogroup" aria-label="Currency">${[['THB', '฿ Baht'], ['MYR', 'RM']].map(([v, t]) => `<label><input type="radio" name="x-cur" value="${v}"${f.cur === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
     <div class="qchips wrap" role="radiogroup" aria-label="Category">${Object.keys(XCATS).map(k => `<label><input type="radio" name="x-cat" value="${k}"${f.cat === k ? ' checked' : ''}><span>${XCATS[k].label}</span></label>`).join('')}</div>
@@ -161,6 +172,7 @@ function sheetHTML(f, editing) {
     <label class="xchk"><input type="checkbox" id="x-plan"${f.plan ? ' checked' : ''}><span>Planned, not spent yet <small>an estimate for the budget</small></span></label>
     <label class="xchk xsplit"><input type="checkbox" id="x-shared"${f.shared ? ' checked' : ''}><span>Split in two <small>type the full amount, half counts as yours</small></span></label>
     <div class="row qbtns"><button type="button" class="btn ghost" data-xcancel>Cancel</button><button type="submit" class="btn primary">${editing ? 'Save changes' : 'Add'}</button></div>
+    ${editing ? `<p class="fine"><button type="button" class="linkbtn sm" data-xagain="${esc(editing.id)}">Same again today</button> adds a copy of this, dated today.</p>` : ''}
     ${editing ? '' : '<p class="fine">Want to track who owes who? <button type="button" class="linkbtn sm" data-xbills>Add it in Shared bills</button> instead, and your part shows up here.</p>'}
   </form></div>`;
 }
@@ -183,7 +195,7 @@ export function onSubmit(form, ctx) {
   if (!x) return true;
   items = prev ? items.map(y => (y.id === prev.id ? x : y)) : [...items, x];
   lastCur = x.cur;
-  ctx.view.edit = null; ctx.view.adding = false;
+  ctx.view.edit = null; ctx.view.adding = false; ctx.view.again = null;
   ctx.toast(persist() ? (prev ? 'Saved' : x.plan ? `Planned ${money(x)}` : `Added ${money(x)}`) : 'Couldn’t save in this browser');
   ctx.rerender();
   return true;
@@ -192,7 +204,9 @@ export function onSubmit(form, ctx) {
 // Returns true when the click was for the spending panel.
 export function onClick(t, ctx) {
   if (t.closest('[data-xbills]')) { ctx.view.adding = false; ctx.openBills(); return true; }
-  if (t.closest('[data-xadd]')) { ctx.view.adding = true; ctx.view.edit = null; ctx.rerender(); document.querySelector('#x-amount')?.focus(); return true; }
+  const ag = t.closest('[data-xagain]');
+  if (ag) { ctx.view.again = ag.dataset.xagain; ctx.view.adding = true; ctx.view.edit = null; ctx.rerender(); return true; }
+  if (t.closest('[data-xadd]')) { ctx.view.adding = true; ctx.view.edit = null; ctx.view.again = null; ctx.rerender(); document.querySelector('#x-amount')?.focus(); return true; }
   if (t.closest('[data-xmove]')) {
     const old = items.filter(x => x.shared && !x.plan);
     if (!old.length || !ctx.moveSplit(old)) return true;   // moveSplit explains itself when it can't
@@ -203,7 +217,7 @@ export function onClick(t, ctx) {
   }
   const ed = t.closest('[data-xedit]');
   if (ed) { ctx.view.edit = ed.dataset.xedit; ctx.view.adding = false; ctx.rerender(); document.querySelector('#x-amount')?.focus(); return true; }
-  if (t.closest('[data-xcancel]')) { ctx.view.edit = null; ctx.view.adding = false; ctx.rerender(); return true; }
+  if (t.closest('[data-xcancel]')) { ctx.view.edit = null; ctx.view.adding = false; ctx.view.again = null; ctx.rerender(); return true; }
   const del = t.closest('[data-xdel]');
   if (del) {
     const x = items.find(y => y.id === del.dataset.xdel); if (!x) return true;

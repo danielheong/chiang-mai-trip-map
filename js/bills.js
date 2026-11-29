@@ -7,7 +7,7 @@
 // Sync: every bill is encrypted in the browser with a key derived from the trip code and
 // stored under a separate, derived namespace. So devices with the trip code share the bills,
 // the server can't read them, and view-only links never include them.
-import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202611292028';
+import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202611292037';
 
 const KEY = 'cm-trip-map-bills';
 const SET_KEY = 'cm-trip-map-bills-set';       // { names: [a, b], rate, updatedAt }
@@ -188,7 +188,9 @@ export function render(head, body, view, ctx) {
   const paid = i => bills.filter(b => b.payer === i).reduce((t, b) => t + thb(b.amount, b.cur), 0);
   const shareSum = i => bills.reduce((t, b) => t + thb(shareOf(b, i), b.cur), 0);
   const editing = view.edit ? bills.find(b => b.id === view.edit) : null;
-  const f = editing || { amount: '', cur: lastCur, what: '', cat: 'food', date: today(), payer: me, split: 'even', share0: '' };
+  const again = !editing && view.again ? bills.find(b => b.id === view.again) : null;   // "Same again": a copy dated today
+  const f = editing || (again ? { ...again, date: today() } : { amount: '', cur: lastCur, what: '', cat: 'food', date: today(), payer: me, split: 'even', share0: '' });
+  const recents = []; { const seen = new Set(); for (const b of [...bills].sort((a, b) => b.createdAt - a.createdAt)) { const k = `${b.what.toLowerCase()}|${b.amount}|${b.cur}|${b.payer}`; if (!seen.has(k) && recents.length < 4) { seen.add(k); recents.push(b); } } }
   const dates = [...new Set(items.map(b => b.date))].sort().reverse();
 
   body.innerHTML = `<div class="form spend bills">
@@ -219,12 +221,13 @@ export function render(head, body, view, ctx) {
       <button type="button" class="linkbtn" data-bnames>Change names</button>
     </div>
     <p class="fine">${syncNote()}</p>
-  </div>${view.adding || editing ? billSheetHTML(f, editing, cats, other) : ''}`;
+  </div>${view.adding || editing ? billSheetHTML(f, editing, cats, other, recents) : ''}`;
 }
 // Adding or editing a bill happens in a sheet over the page, like Spending (app.js lifts it over the panel).
-function billSheetHTML(f, editing, cats, other) {
+function billSheetHTML(f, editing, cats, other, recents = []) {
   return `<div class="qsheet-wrap form spend bills"><form class="qsheet xadd" data-bform novalidate role="dialog" aria-modal="true" aria-labelledby="b-sheet-t">
     <div class="qhead"><span class="qt" id="b-sheet-t">${editing ? 'Edit bill' : 'Add a bill'}</span><button type="button" class="qx" data-bcancel aria-label="Close">×</button></div>
+    ${!editing && recents.length ? `<div class="xagain"><span class="eyebrow">Same again</span><div class="qchips wrap">${recents.map(b => `<button type="button" class="tchip" data-bagain="${esc(b.id)}">${esc(b.what || cats[b.cat]?.label || 'Bill')} · ${money(b.amount, b.cur)}</button>`).join('')}</div></div>` : ''}
     <div class="qamt"><input class="xin qbig" id="b-amount" type="text" inputmode="decimal" placeholder="0" value="${esc(f.amount)}" aria-label="Full amount of the bill" autocomplete="off">
       <div class="qchips" role="radiogroup" aria-label="Currency">${[['THB', '฿ Baht'], ['MYR', 'RM']].map(([v, t]) => `<label><input type="radio" name="b-cur" value="${v}"${f.cur === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
     <input class="xin" id="b-what" type="text" placeholder="What was it? e.g. dinner at Huen Phen" value="${esc(f.what)}" maxlength="80" aria-label="What was it">
@@ -243,6 +246,7 @@ function billSheetHTML(f, editing, cats, other) {
     <div class="qchips wrap" role="radiogroup" aria-label="Category">${Object.keys(cats).map(k => `<label><input type="radio" name="b-cat" value="${k}"${f.cat === k ? ' checked' : ''}><span>${cats[k].label}</span></label>`).join('')}</div>
     <label class="qdate"><span>Date</span><input class="xin" id="b-date" type="date" value="${esc(f.date)}"></label>
     <div class="row qbtns"><button type="button" class="btn ghost" data-bcancel>Cancel</button><button type="submit" class="btn primary">${editing ? 'Save changes' : 'Add bill'}</button></div>
+    ${editing ? `<p class="fine"><button type="button" class="linkbtn sm" data-bagain="${esc(editing.id)}">Same again today</button> adds a copy of this bill, dated today.</p>` : ''}
   </form></div>`;
 }
 
@@ -274,7 +278,7 @@ export function onSubmit(form, ctx) {
     payer: +(form.querySelector('[name="b-payer"]:checked')?.value ?? me), split, share0, updatedAt: Date.now() });
   if (!b) return;
   items = prev ? items.map(y => (y.id === prev.id ? b : y)) : [...items, b];
-  lastCur = b.cur; ctx.view.edit = null; ctx.view.adding = false; ctx.view.settle = false;
+  lastCur = b.cur; ctx.view.edit = null; ctx.view.adding = false; ctx.view.settle = false; ctx.view.again = null;
   ctx.toast(persist() ? (prev ? 'Saved' : `Added ${money(b.amount, b.cur)}`) : 'Couldn’t save in this browser');
   ctx.rerender();
 }
@@ -286,8 +290,10 @@ export function onClick(t, ctx) {
   if (t.closest('[data-bnames]')) { v.names = true; ctx.rerender(); return true; }
   const pick = t.closest('[data-bme]');
   if (pick) { setMe(+pick.dataset.bme); v.pick = false; ctx.rerender(); ctx.toast(`This device is ${set.names[me]}’s`); hooks?.onChange?.(); return true; }
-  if (t.closest('[data-bcancel]')) { v.edit = null; v.adding = false; v.pick = false; v.names = false; v.settle = false; ctx.rerender(); return true; }
-  if (t.closest('[data-badd]')) { v.adding = true; v.edit = null; v.settle = false; ctx.rerender(); document.querySelector('#b-amount')?.focus(); return true; }
+  if (t.closest('[data-bcancel]')) { v.edit = null; v.adding = false; v.pick = false; v.names = false; v.settle = false; v.again = null; ctx.rerender(); return true; }
+  const ag = t.closest('[data-bagain]');
+  if (ag) { v.again = ag.dataset.bagain; v.adding = true; v.edit = null; v.settle = false; ctx.rerender(); return true; }
+  if (t.closest('[data-badd]')) { v.adding = true; v.edit = null; v.settle = false; v.again = null; ctx.rerender(); document.querySelector('#b-amount')?.focus(); return true; }
   if (t.closest('[data-bsetupgo]')) { v.setup = true; ctx.rerender(); document.querySelector('#b-n0')?.focus(); return true; }
   const ed = t.closest('[data-bedit]');
   if (ed) { v.edit = ed.dataset.bedit; v.adding = false; v.settle = false; ctx.rerender(); document.querySelector('#b-amount')?.focus(); return true; }

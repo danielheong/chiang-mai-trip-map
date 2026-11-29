@@ -2,16 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611292028';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611292028';
-import * as sync from './sync.js?v=202611292028';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611292028';
-import * as spend from './expenses.js?v=202611292028';
-import * as ess from './essentials.js?v=202611292028';
-import * as bills from './bills.js?v=202611292028';
-import * as tt from './timetable.js?v=202611292028';
-import * as photos from './photos.js?v=202611292028';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611292028';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611292037';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611292037';
+import * as sync from './sync.js?v=202611292037';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611292037';
+import * as spend from './expenses.js?v=202611292037';
+import * as ess from './essentials.js?v=202611292037';
+import * as bills from './bills.js?v=202611292037';
+import * as tt from './timetable.js?v=202611292037';
+import * as photos from './photos.js?v=202611292037';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611292037';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -161,6 +161,7 @@ function cleanPlace(p) {
     sorted: !!p.sorted,   // false = came in as "Other" and hasn't been given a type yet
     photoAt: Number.isSafeInteger(+p.photoAt) && +p.photoAt > 0 ? +p.photoAt : 0,   // when its photo last changed (js/photos.js)
     time: HHMM.test(p.time) ? p.time : '', end: HHMM.test(p.time) && HHMM.test(p.end) ? p.end : '',   // planned time on its day (Timetable)
+    dnote: typeof p.dnote === 'string' ? p.dnote.trim().slice(0, 200) : '',   // a note for this day only (places on several days)
     copyOf: typeof p.copyOf === 'string' && p.copyOf && p.copyOf !== p.id ? p.copyOf : null,   // another visit of that place (see SHARED)
   };
 }
@@ -221,12 +222,36 @@ function deletePlace(id) {
   const gone = places.filter(p => p.id === id || p.copyOf === id);
   places = places.filter(p => !gone.includes(p)); for (const p of gone) sync.markDeleted(p.id); persist();
 }
+/* Undo for plan changes (day picker, removing / swapping days, moving a stop, Plan for, Done): a snapshot of the
+   pins, timetable entries and trip settings taken just before, put back on Undo. Rows that differ get a new
+   updatedAt so the undo syncs to the other devices like any edit. */
+const planSnap = () => ({ places: JSON.parse(JSON.stringify(places)), entries: JSON.parse(JSON.stringify(tt.rows())), trip: { days: trip.days, start: trip.start, titles: { ...trip.titles } }, focus: dayFocus });
+function planRestore(snap) {
+  const now = Date.now(), was = new Map(snap.places.map(x => [x.id, x])), cur = new Map(places.map(x => [x.id, x]));
+  for (const x of places) if (!was.has(x.id)) sync.markDeleted(x.id);
+  places = snap.places.map(x => { const c = cur.get(x.id); if (c && JSON.stringify(c) === JSON.stringify(x)) return c; sync.forgetDeleted(x.id); return { ...x, updatedAt: now }; });
+  tt.restore(snap.entries);
+  if (JSON.stringify(snap.trip) !== JSON.stringify({ days: trip.days, start: trip.start, titles: trip.titles })) saveTrip(snap.trip);
+  dayFocus = snap.focus;
+  persist();
+}
+// Run a plan change, then offer Undo in the toast.
+function withUndo(fn, msg) {
+  const snap = planSnap();
+  const r = fn();
+  if (r === false) return;
+  toastAction(typeof msg === 'function' ? msg(r) : msg, 'Undo', () => {
+    planRestore(snap);
+    if (view.kind === 'detail' && !places.some(x => x.id === view.id)) view = { kind: 'list' };
+    renderMap(); renderPanel(); toast('Undone');
+  });
+}
 // Another visit of place `id` on day d (the place itself if it has no day yet).
 function addVisit(id, d) {
   const r = places.find(x => x.id === rootId(places.find(y => y.id === id) || { id })); if (!r || !d) return null;
   const on = family(r.id).find(x => x.day === d); if (on) return on;
   if (!r.day) return savePlace({ ...r, day: d, order: nextOrder(d), time: '', end: '' });
-  return savePlace({ ...r, id: newId(), copyOf: r.id, day: d, order: nextOrder(d), time: '', end: '', visited: false, createdAt: Date.now() });
+  return savePlace({ ...r, id: newId(), copyOf: r.id, day: d, order: nextOrder(d), time: '', end: '', dnote: '', visited: false, createdAt: Date.now() });
 }
 // Another device changed pins: take the merged list, keep any open edit untouched.
 function applyRemote(list) {
@@ -775,6 +800,7 @@ function renderPanelInner() {
       <h3>${esc(p.name)}</h3></div></div>
       ${photos.url(rootId(p), p.photoAt) ? `<button type="button" class="phbig" data-phview="${esc(p.id)}" aria-label="Show the photo of ${esc(p.name)} bigger"><img src="${photos.url(rootId(p), p.photoAt)}" alt="Photo of ${esc(p.name)}"></button>` : p.photoAt ? '<p class="fine">The photo is on its way from your other device.</p>' : ''}
       ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}${p.time ? ` · ${p.time}${p.end ? '–' + p.end : ''}` : ''}</span>` : ''}${family(rootId(p)).filter(x => x !== p && x.day).sort((a, b) => a.day - b.day).map(x => `<button type="button" class="dpill other" data-open="${esc(x.id)}" style="--dc:${dayColor(x.day)};--dt:${dayInk(x.day)}" aria-label="Open the Day ${x.day} visit">also Day ${x.day}${x.time ? ` · ${x.time}` : ''}</button>`).join('')}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
+      ${p.dnote ? `<p class="dnoteline"><b>Day ${p.day}:</b> ${esc(p.dnote)}</p>` : ''}
       ${goButtons(p)}
       <div class="planrow">
         <button type="button" class="btn ${p.visited ? 'done' : ''}" data-visit="${esc(p.id)}" aria-pressed="${p.visited}">${p.visited ? '✓ Been here' : 'Mark as visited'}</button>
@@ -822,7 +848,8 @@ function renderPanelInner() {
       <div class="cats">${CAT_KEYS.map(c => `<input type="radio" name="cat" id="f-cat-${c}" value="${c}" ${p.cat === c ? 'checked' : ''}><label for="f-cat-${c}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</label>`).join('')}</div></div>
     <div><span class="l">Plan for</span>
       <div class="daychips" role="radiogroup" aria-label="Plan for which day">${['', ...Array.from({ length: Math.max(1, tripDays()) }, (_, i) => i + 1)].map(v => `<input type="radio" name="f-day" id="f-day-${v || 0}" value="${v}" ${(p.day || '') === v ? 'checked' : ''}><label for="f-day-${v || 0}"${v ? ` style="--dc:${dayColor(v)}"` : ''}>${v ? `<i></i>Day ${v}` : 'Not planned'}</label>`).join('')}</div>
-      <div class="hours ftime"${p.day ? '' : ' hidden'}><span class="opt">Time</span><input type="time" id="f-time" value="${p.time || ''}" aria-label="Starts at"><span>to</span><input type="time" id="f-end" value="${p.end || ''}" aria-label="Ends at"></div></div>
+      <div class="hours ftime"${p.day ? '' : ' hidden'}><span class="opt">Time</span><input type="time" id="f-time" value="${p.time || ''}" aria-label="Starts at"><span>to</span><input type="time" id="f-end" value="${p.end || ''}" aria-label="Ends at"></div>
+      ${visitDays(p).length > 1 && p.day ? `<div class="fdnote"><label class="l" for="f-dnote">Note for Day ${p.day} only <small class="opt">e.g. dinner, or “book ahead”</small></label><input class="xin" id="f-dnote" type="text" maxlength="200" value="${esc(p.dnote || '')}"></div>` : ''}</div>
     <div><label class="l" for="f-note">Notes</label><textarea id="f-note" placeholder="Opening hours, what to order, price, booking ref…" maxlength="2000">${esc(p.note)}</textarea></div>
     <details class="more"${p.exact ? '' : ' open'}><summary>More details <small>${p.exact ? 'icon, price, opening hours, tags, exact spot' : 'the spot is approximate · icon, price, hours, tags'}</small></summary>
     <div><span class="l">Icon</span>
@@ -867,6 +894,7 @@ function renderPanelInner() {
       closed: [...document.querySelectorAll('[id^="f-closed-"]:checked')].map(x => +x.value) });
   });
   $('#f-note').addEventListener('input', e => { draft.note = e.target.value; });
+  $('#f-dnote')?.addEventListener('input', e => { draft.dnote = e.target.value; });
   // Photo: pick a file (camera roll / screenshot), or paste a copied image anywhere in the form.
   const takePhoto = async blob => {
     const box = $('#photoBox'); box.classList.add('busy');
@@ -1280,6 +1308,8 @@ function daysBody(shown) {
       ${ro ? '' : `<div class="dayact" id="dayact-${d}">
         ${items.length ? `<button type="button" class="tchip" data-dayadd="${d}">+ Add places</button>` : ''}
         ${items.length > 1 ? `<button type="button" class="tchip" data-dayfocus="${dayFocus === d ? '' : d}">${dayFocus === d ? 'Show all days' : 'Show route'}</button>` : ''}
+        ${d > 1 ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d - 1}" aria-label="Swap Day ${d} with Day ${d - 1}">↑ Swap with Day ${d - 1}</button>` : ''}
+        ${d < n ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d + 1}" aria-label="Swap Day ${d} with Day ${d + 1}">↓ Swap with Day ${d + 1}</button>` : ''}
         <button type="button" class="tclear" data-delday="${d}">Remove day</button></div>`}
     </div>`;
   }
@@ -1299,14 +1329,13 @@ function dayOptions(cur, p) {
 // A "Plan for" pick on place id: move this visit, take it off the plan, or ('also:N') add another visit.
 function setDayFromMenu(id, v) {
   if (v.startsWith('also:')) {
-    const d = pickDay(v.slice(5)); const vis = addVisit(id, d);
-    if (vis) toast(`Also planned for Day ${d}`);
+    withUndo(() => { const d = pickDay(v.slice(5)); return addVisit(id, d) ? d : false; }, d => `Also planned for Day ${d}`);
     return;
   }
-  const p = places.find(x => x.id === id), d = pickDay(v);
-  if (p?.copyOf && d && family(p.copyOf).some(x => x.day === d && x !== p)) { toast(`Already on Day ${d}`); return; }
-  updatePlace(id, { day: d, order: d ? nextOrder(d, id) : 0 });
-  toast(d ? `Planned for Day ${d}` : p?.copyOf ? `Taken off Day ${p.day}` : 'Removed from the plan');
+  const p = places.find(x => x.id === id);
+  if (p?.copyOf && v && v !== 'new' && family(p.copyOf).some(x => x.day === +v && x !== p)) { toast(`Already on Day ${v}`); return; }
+  withUndo(() => { const d = pickDay(v); updatePlace(id, { day: d, order: d ? nextOrder(d, id) : 0 }); return d; },
+    d => (d ? `Planned for Day ${d}` : p?.copyOf ? `Taken off Day ${p.day}` : 'Removed from the plan'));
 }
 // A "Plan for" value: '' (none), a day number, or 'new' (adds a day).
 function pickDay(v) {
@@ -1331,7 +1360,7 @@ function removeDay(d) {
   for (const [k, v] of Object.entries(trip.titles)) { const n = +k; if (n < d) titles[n] = v; else if (n > d) titles[n - 1] = v; }
   saveTrip({ days: Math.max(0, tripDays() - 1), titles });
   if (dayFocus === d) dayFocus = null; else if (dayFocus > d) dayFocus--;
-  persist(); renderMap(); renderPanel(); toast(`Day ${d} removed. Its places are back in “Not planned”.`);
+  persist(); renderMap(); renderPanel();
 }
 // Opened from the Timetable (from: 'time'), each ticked place also gets a time box, and Save / Back return there.
 function openDayPick(d) {
@@ -1358,14 +1387,15 @@ function renderDayPick(head, body) {
       </div>`).join('')}</div>
     <div class="row"><button type="button" class="btn primary" data-dpsave>Save Day ${d}</button><button type="button" class="btn ghost" data-back-days>Cancel</button></div></div>`;
 }
-function saveDayPick() {
+function saveDayPick() { const n = view.picks.size, d0 = view.day; withUndo(saveDayPick1, `Day ${d0}: ${n} ${n === 1 ? 'place' : 'places'}`); }
+function saveDayPick1() {
   const d = view.day, picks = view.picks, now = Date.now();
   let order = Math.max(0, ...stopsOf(d).filter(p => picks.has(rootId(p))).map(p => p.order || 0));
   for (const r of roots()) {
     let v = family(r.id).find(x => x.day === d);
     if (picks.has(r.id) && !v) {
       if (!r.day) { Object.assign(r, { day: d, order: ++order, updatedAt: now, time: '', end: '' }); v = r; }
-      else { v = cleanPlace({ ...r, id: newId(), copyOf: r.id, day: d, order: ++order, time: '', end: '', visited: false, createdAt: now, updatedAt: now }); places.push(v); }
+      else { v = cleanPlace({ ...r, id: newId(), copyOf: r.id, day: d, order: ++order, time: '', end: '', dnote: '', visited: false, createdAt: now, updatedAt: now }); places.push(v); }
     } else if (!picks.has(r.id) && v) {
       if (v.copyOf) { places = places.filter(x => x !== v); sync.markDeleted(v.id); }
       else Object.assign(v, { day: null, order: 0, updatedAt: now, time: '', end: '' });
@@ -1377,7 +1407,6 @@ function saveDayPick() {
   resortDay(d);
   persist();
   leaveDayPick(d);
-  toast(`Day ${d}: ${picks.size} ${picks.size === 1 ? 'place' : 'places'}`);
 }
 // Back to where the picker was opened from: Timetable (that day shown), Today, or All days.
 function leaveDayPick(d) {
@@ -1483,9 +1512,10 @@ function nextCardHTML(p, idx, total) {
     <span class="eyebrow">Next stop · ${idx + 1} of ${total}${p.time ? ` · ${p.time}` : ''}</span>
     <button type="button" class="nexthead" data-open="${esc(p.id)}">${dotFor(p)}<span><b>${esc(p.name)}</b>
       <small>${[st ? st.text : '', me ? `${fmtDist(km(me, p))} from you` : '', p.price ? PRICE[p.price] : ''].filter(Boolean).map(esc).join(' · ') || CATS[p.cat].label}</small></span></button>
-    ${p.note ? `<p class="nextnote">${esc(p.note)}</p>` : ''}
+    ${p.dnote ? `<p class="nextnote"><b>Today:</b> ${esc(p.dnote)}</p>` : ''}${p.note ? `<p class="nextnote">${esc(p.note)}</p>` : ''}
     ${goButtons(p)}
-    ${viewOnly ? '' : `<button type="button" class="btn donebtn" data-visit="${esc(p.id)}">✓ Done, next stop</button>`}</div>`;
+    ${viewOnly ? '' : `<button type="button" class="btn donebtn" data-visit="${esc(p.id)}" data-undo>✓ Done, next stop</button>
+    <div class="nextmore">${idx + 1 < total ? `<button type="button" class="linkbtn sm" data-later="${esc(p.id)}">Later today</button>` : ''}<button type="button" class="linkbtn sm" data-tomorrow="${esc(p.id)}">${p.day < tripDays() ? 'Move to tomorrow' : 'Move to a new day'}</button></div>`}</div>`;
 }
 function dayPreviewHTML(d, label) {
   const items = stopsOf(d);
@@ -1566,7 +1596,7 @@ function itemHTML(p, dist, extra = '') {
   return `<div class="itemrow${p.visited ? ' visited' : ''}"><button type="button" class="item" data-open="${esc(p.id)}">
     ${dotFor(p)}
     <span style="min-width:0"><span class="nm"><span>${esc(p.name)}</span>${p.fav ? '<svg class="heart" width="13" height="13" viewBox="0 0 24 24" aria-label="Must-go"><path d="M12 21 3.5 12.7A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 8.5 6.7z" fill="currentColor"/></svg>' : ''}</span>
-    ${p.note ? `<span class="nt">${esc(p.note)}</span>` : ''}${p.tags?.length || st || p.price ? `<span class="tgs">${st ? `<span class="os ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}">${st.open === true ? 'Open' : st.open === false ? 'Closed' : 'Hours'}</span>` : ''}${p.price ? `<span class="pr">${PRICE[p.price]}</span>` : ''}${tagChips(p.tags)}</span>` : ''}</span>
+    ${p.dnote && (listMode === 'days' || listMode === 'today') ? `<span class="nt"><b>Day ${p.day}:</b> ${esc(p.dnote)}</span>` : p.note ? `<span class="nt">${esc(p.note)}</span>` : ''}${p.tags?.length || st || p.price ? `<span class="tgs">${st ? `<span class="os ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}">${st.open === true ? 'Open' : st.open === false ? 'Closed' : 'Hours'}</span>` : ''}${p.price ? `<span class="pr">${PRICE[p.price]}</span>` : ''}${tagChips(p.tags)}</span>` : ''}</span>
     <span class="km">${dist ? `<span>${dist}</span>` : ''}${p.day && listMode !== 'days' && listMode !== 'today' ? (vd => `<span class="tk" style="--dc:${dayColor(vd[0])};--dt:${dayInk(vd[0])}">Day ${vd.join(' · ')}</span>`)(p.copyOf ? [p.day] : visitDays(p)) : ''}${p.visited ? '<span class="stampv" aria-label="Visited">Visited</span>' : ''}${p.exact ? '' : '<span class="approx" title="Approximate spot. Open it and paste exact coordinates.">≈ approx</span>'}</span></button>${extra}<button type="button" class="more" data-more="${esc(p.id)}" aria-label="More actions for ${esc(p.name)}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>`;
 }
 function listBody() {
@@ -1605,6 +1635,27 @@ function updatePlace(id, patch) {
     if (stops.length > 1 && stops.every(x => x.visited)) setTimeout(() => { celebrate(); toast(`Day ${p.day} done. Every stop visited.`); }, 450);
   } else if (patch.fav && !p.fav) fxPin = { id, kind: 'fav' };
   return saved;
+}
+// Running late: this stop goes to the end of its day, or to the start of the next one (a new day after the last).
+function stopLater(p) {
+  updatePlace(p.id, { order: nextOrder(p.day, p.id), time: '', end: '' });
+}
+function stopTomorrow(p) {
+  const d = p.day < tripDays() ? p.day + 1 : pickDay('new');
+  const first = Math.min(1, ...stopsOf(d).map(x => x.order || 0));
+  updatePlace(p.id, { day: d, order: first - 1, time: '', end: '' });
+  return d;
+}
+// Two days trade places: their stops, timetable entries and names.
+function swapDays(a, b) {
+  const now = Date.now();
+  for (const p of places) if (p.day === a || p.day === b) Object.assign(p, { day: p.day === a ? b : a, updatedAt: now });
+  tt.swapDays(a, b);
+  const titles = { ...trip.titles }, ta = titles[a], tb = titles[b];
+  delete titles[a]; delete titles[b]; if (ta) titles[b] = ta; if (tb) titles[a] = tb;
+  saveTrip({ titles });
+  if (dayFocus === a) dayFocus = b; else if (dayFocus === b) dayFocus = a;
+  persist();
 }
 function moveStop(id, dir) {
   const p = places.find(x => x.id === id); if (!p || !p.day) return;
@@ -2657,7 +2708,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   const phv = t.closest('[data-phview]'); if (phv) { const p = places.find(x => x.id === phv.dataset.phview); if (p) showPhoto(p); return; }
   const dd = t.closest('[data-delday]');
   if (dd) { const d = +dd.dataset.delday, box = $('#dayact-' + d); box.innerHTML = `<span class="fine">Remove Day ${d}? Its places go back to “Not planned”.</span><button type="button" class="btn danger" data-deldayyes="${d}">Remove</button><button type="button" class="btn ghost" data-deldayno>Keep</button>`; return; }
-  const ddy = t.closest('[data-deldayyes]'); if (ddy) { removeDay(+ddy.dataset.deldayyes); return; }
+  const ddy = t.closest('[data-deldayyes]'); if (ddy) { const d = +ddy.dataset.deldayyes; withUndo(() => removeDay(d), `Day ${d} removed. Its places are back in “Not planned”.`); return; }
   if (t.closest('[data-deldayno]')) { renderPanel(); return; }
   if (t.closest('[data-back-days]')) { if (view.kind === 'daypick') leaveDayPick(view.day); else { view = { kind: 'list' }; if (listMode !== 'today') listMode = 'days'; renderMap(); renderPanel(); } return; }
   if (t.closest('[data-dpsave]')) { saveDayPick(); return; }
@@ -2677,7 +2728,18 @@ document.querySelector('.panel').addEventListener('click', e => {
   const mv = t.closest('[data-move]');
   if (mv) { moveStop(mv.dataset.move, +mv.dataset.dir); return; }
   const vb = t.closest('[data-visit]');
-  if (vb) { const p = places.find(x => x.id === vb.dataset.visit); if (p) { updatePlace(p.id, { visited: !p.visited }); toast(p.visited ? 'Unmarked' : 'Marked as visited ✓'); renderMap(); renderPanel(); } return; }
+  if (vb) {
+    const p = places.find(x => x.id === vb.dataset.visit); if (!p) return;
+    if (vb.hasAttribute('data-undo')) withUndo(() => { updatePlace(p.id, { visited: true }); renderMap(); renderPanel(); }, `“${shortName(p.name)}” done ✓`);
+    else { updatePlace(p.id, { visited: !p.visited }); toast(p.visited ? 'Unmarked' : 'Marked as visited ✓'); renderMap(); renderPanel(); }
+    return;
+  }
+  const lt = t.closest('[data-later]');
+  if (lt) { const p = places.find(x => x.id === lt.dataset.later); if (p) withUndo(() => { stopLater(p); renderMap(); renderPanel(); }, `“${shortName(p.name)}” moved to the end of today`); return; }
+  const tm = t.closest('[data-tomorrow]');
+  if (tm) { const p = places.find(x => x.id === tm.dataset.tomorrow); if (p) withUndo(() => { const d = stopTomorrow(p); renderMap(); renderPanel(); return d; }, d => `“${shortName(p.name)}” moved to Day ${d}`); return; }
+  const sw = t.closest('[data-swapday]');
+  if (sw) { const a = +sw.dataset.swapday, b = +sw.dataset.with; withUndo(() => { swapDays(a, b); renderMap(); renderPanel(); }, `Day ${a} and Day ${b} swapped`); return; }
   const ia = t.closest('[data-impall]');
   if (ia && view.kind === 'import') { const on = ia.dataset.impall === '1'; view.rows.forEach(r => { r.pick = on; }); renderPanel(); return; }
   if (t.closest('[data-impgo]') && view.kind === 'import') { doImport(); return; }
@@ -2766,8 +2828,8 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
   // Pins gained time/end (29 Nov 2026). A device that ran an older version kept copies without them, which look
   // up to date. Forgetting what the server has makes the next sync take the server's copy on equal timestamps
   // (syncRows treats a row it hasn't seen as the server's); local edits that are newer still go up.
-  // 3 = photoAt (29 Nov 2026). 4 = copyOf, a place on more than one day (29 Nov 2026).
-  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 4) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '4'); } } catch {}
+  // 3 = photoAt (29 Nov 2026). 4 = copyOf, a place on more than one day. 5 = dnote, a note per day (both 29 Nov 2026).
+  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 5) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '5'); } } catch {}
   await seedOnFirstVisit();
   { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
   renderMap(); renderPanel();

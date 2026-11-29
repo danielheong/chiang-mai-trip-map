@@ -39,6 +39,21 @@ export function removeDay(d) {
   persist();
 }
 
+// Two days trade places: their entries swap days.
+export function swapDays(a, b) {
+  const now = Date.now();
+  entries = entries.map(x => (x.day === a ? { ...x, day: b, updatedAt: now } : x.day === b ? { ...x, day: a, updatedAt: now } : x));
+  persist();
+}
+// Undo: put the entries back as they were in `list` (changed ones get a new timestamp so the undo syncs).
+export function restore(list) {
+  const now = Date.now(), was = new Map(list.map(x => [x.id, x]));
+  for (const x of entries) if (!was.has(x.id)) hooks.markDeleted?.(x.id);
+  const cur = new Map(entries.map(x => [x.id, x]));
+  entries = list.map(x => { const c = cur.get(x.id); if (c && JSON.stringify(c) === JSON.stringify(x)) return c; hooks.forgetDeleted?.(x.id); return { ...x, updatedAt: now }; });
+  persist();
+}
+
 // A warning when the planned time doesn't fit the place's opening hours (wd = weekday of that day, or null).
 function hoursWarn(p, wd, time, end) {
   const h = p.hours; if (!h) return '';
@@ -66,7 +81,7 @@ function dayItems(d, ctx) {
 function cardHTML(it, ctx) {
   const ro = ctx.viewOnly;
   if (it.k === 'stop') {
-    const p = it.p, sub = [it.warn ? `<span class="ttwarn">${esc(it.warn)}</span>` : '', p.visited ? '✓ visited' : '', it.time ? '' : (ro ? '' : 'Tap to set a time'), p.note && it.time ? esc(p.note) : ''].filter(Boolean).join(' · ');
+    const p = it.p, sub = [it.warn ? `<span class="ttwarn">${esc(it.warn)}</span>` : '', p.visited ? '✓ visited' : '', it.time ? '' : (ro ? '' : 'Tap to set a time'), p.dnote ? esc(p.dnote) : p.note && it.time ? esc(p.note) : ''].filter(Boolean).join(' · ');
     return `<button type="button" class="ttcard stop${p.visited ? ' visited' : ''}" ${ro ? `data-open="${esc(p.id)}"` : `data-ttstop="${esc(p.id)}"`}>${ctx.dotFor(p)}<span class="tttx"><b>${esc(p.name)}${p.fav ? ' <span class="heart" aria-label="Must-go">♥</span>' : ''}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   }
   if (it.k === 'entry') {
