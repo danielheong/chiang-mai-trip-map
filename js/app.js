@@ -2,16 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291336';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291336';
-import * as sync from './sync.js?v=202611291336';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291336';
-import * as spend from './expenses.js?v=202611291336';
-import * as ess from './essentials.js?v=202611291336';
-import * as bills from './bills.js?v=202611291336';
-import * as tt from './timetable.js?v=202611291336';
-import * as photos from './photos.js?v=202611291336';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291336';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291341';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291341';
+import * as sync from './sync.js?v=202611291341';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291341';
+import * as spend from './expenses.js?v=202611291341';
+import * as ess from './essentials.js?v=202611291341';
+import * as bills from './bills.js?v=202611291341';
+import * as tt from './timetable.js?v=202611291341';
+import * as photos from './photos.js?v=202611291341';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291341';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -1166,6 +1166,8 @@ function openAddMenu() {
     ${pi('paste', ICO.link, 'Paste a Google Maps link', 'In Google Maps: Share → Copy link. Works for a whole saved list too')}
     ${pi('tap', ICO.pin, 'Drop a pin on the map', 'Tap the exact spot yourself')}`,
   act => {
+    // A day picked in Plan shows only that day's pins; adding a place needs the whole map (and the new place would vanish).
+    if (dayFocus) { dayFocus = null; renderMap(); if (view.kind === 'list') renderPanel(); }
     if (act === 'tap') startAdding();
     else if (act === 'search') focusSearch();
     else pasteIntoSearch();
@@ -2132,6 +2134,7 @@ function openDetail(id, fly = true) {
   const p = places.find(x => x.id === id); if (!p) return;
   draft = null; setMode('browse');
   view = { kind: 'detail', id };
+  if (dayFocus && p.day !== dayFocus) dayFocus = null;   // a place from another day: show the whole map, not an empty one
   renderMap(); renderPanel();
   setSheet('half');
   if (fly) flyVis([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: .6 });
