@@ -2,15 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291232';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291232';
-import * as sync from './sync.js?v=202611291232';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291232';
-import * as spend from './expenses.js?v=202611291232';
-import * as ess from './essentials.js?v=202611291232';
-import * as bills from './bills.js?v=202611291232';
-import * as tt from './timetable.js?v=202611291232';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291232';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291254';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291254';
+import * as sync from './sync.js?v=202611291254';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291254';
+import * as spend from './expenses.js?v=202611291254';
+import * as ess from './essentials.js?v=202611291254';
+import * as bills from './bills.js?v=202611291254';
+import * as tt from './timetable.js?v=202611291254';
+import * as photos from './photos.js?v=202611291254';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291254';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -27,7 +28,8 @@ const dotHTML = c => `<span class="dot" style="background:${col(c)}">${artSVG(c)
 const ICONS = { ...Object.fromEntries(Object.keys(CATS).map(c => [c, { label: CATS[c].short || CATS[c].label, art: CATS[c].art }])), ...EXTRA_ICONS };
 const artOf = p => (p && p.icon && ICONS[p.icon] ? ICONS[p.icon].art : (CATS[p?.cat] || CATS.other).art);
 const svgArt = (art, cls = '') => `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${art}</g></svg>`;
-const dotFor = p => `<span class="dot" style="background:${col(p.cat)}">${svgArt(artOf(p))}</span>`;
+// The place's photo when it has one (round, where the painted icon goes), otherwise the painted icon.
+const dotFor = p => { const ph = p.id && p.photoAt ? photos.url(p.id, p.photoAt) : ''; return ph ? `<span class="dot ph"><img src="${ph}" alt="" decoding="async"></span>` : `<span class="dot" style="background:${col(p.cat)}">${svgArt(artOf(p))}</span>`; };
 const PRICE = ['', '฿', '฿฿', '฿฿฿', '฿฿฿฿'];
 const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // Open/closed in Chiang Mai time (UTC+7), from the hours you entered.
@@ -91,6 +93,8 @@ function saveTrip(patch) {
 }
 if (viewOnly) document.documentElement.classList.add('viewonly');
 tt.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
+photos.init({ wanted: () => places.map(p => ({ id: p.id, at: p.photoAt })), onChange: () => { renderPanel(); } });
+const syncPhotos = () => { if (!viewOnly) photos.syncNow(places.map(p => ({ id: p.id, at: p.photoAt }))); };
 const PLAN_MODES = ['today', 'days', 'time'];
 const isPlanMode = m => PLAN_MODES.includes(m);
 let mode = 'browse';            // browse | adding
@@ -154,6 +158,7 @@ function cleanPlace(p) {
     hours: cleanHours(p.hours),
     price: Number.isInteger(+p.price) && +p.price >= 0 && +p.price <= 4 ? +p.price : 0,
     sorted: !!p.sorted,   // false = came in as "Other" and hasn't been given a type yet
+    photoAt: Number.isSafeInteger(+p.photoAt) && +p.photoAt > 0 ? +p.photoAt : 0,   // when its photo last changed (js/photos.js)
     time: HHMM.test(p.time) ? p.time : '', end: HHMM.test(p.time) && HHMM.test(p.end) ? p.end : '',   // planned time on its day (Timetable)
   };
 }
@@ -196,6 +201,7 @@ function applyRemote(list) {
   tt.applyRemote(list);
   places = list.filter(x => x.id !== META_ID && !tt.isEntry(x)).map(cleanPlace).filter(Boolean);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(places)); } catch {}
+  setTimeout(syncPhotos, 0);   // a new or changed photo elsewhere: fetch it
   if (view.kind === 'edit') { renderMap(); return; }
   renderMap(); renderPanel();
 }
@@ -732,6 +738,7 @@ function renderPanelInner() {
     body.innerHTML = `<div class="idea card">
       <div class="hero">${dotFor(p)}<div><span class="tag">${CATS[p.cat].label}${p.price ? ' · ' + PRICE[p.price] : ''}${p.fav ? ' · <span class="heart">♥</span> must-go' : ''}</span>
       <h3>${esc(p.name)}</h3></div></div>
+      ${photos.url(p.id, p.photoAt) ? `<button type="button" class="phbig" data-phview="${esc(p.id)}" aria-label="Show the photo of ${esc(p.name)} bigger"><img src="${photos.url(p.id, p.photoAt)}" alt="Photo of ${esc(p.name)}"></button>` : p.photoAt ? '<p class="fine">The photo is on its way from your other device.</p>' : ''}
       ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}${p.time ? ` · ${p.time}${p.end ? '–' + p.end : ''}` : ''}</span>` : ''}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
       ${goButtons(p)}
       <div class="planrow">
@@ -741,7 +748,7 @@ function renderPanelInner() {
       ${p.note ? `<div><span class="eyebrow">Notes</span><p class="dnote">${esc(p.note)}</p></div>` : ''}
       ${p.hours?.open && p.hours?.close ? `<div><span class="eyebrow">Hours</span><p class="plain">${p.hours.open}–${p.hours.close}${p.hours.closed.length ? ` · closed ${p.hours.closed.map(x => DAYNAMES[x]).join(', ')}` : ''}</p></div>` : ''}
       ${p.tags?.length ? `<div><span class="eyebrow">Tags</span><div class="tgs">${tagChips(p.tags)}</div></div>` : ''}
-      <div class="cardfoot"><button type="button" class="linkbtn" data-edit="${esc(p.id)}">Edit details</button>
+      <div class="cardfoot"><button type="button" class="linkbtn" data-edit="${esc(p.id)}">Edit details</button>${viewOnly || p.photoAt ? '' : `<label class="linkbtn phadd">Add a photo<input type="file" accept="image/*" data-phadd="${esc(p.id)}" hidden></label>`}
         <span class="fine">${p.exact ? 'Exact spot' : 'Approximate spot'}</span></div></div>`;
     return;
   }
@@ -775,6 +782,7 @@ function renderPanelInner() {
   body.innerHTML = `<form class="form" id="form" autocomplete="off">
     <div class="nameline"><div><label class="l" for="f-name">Name</label><input type="text" id="f-name" value="${esc(p.name)}" placeholder="e.g. Hostel near Tha Phae Gate" maxlength="80" required></div>
       <label class="favheart" for="f-fav" title="Must-go"><input type="checkbox" id="f-fav" ${p.fav ? 'checked' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 3.9 12.6A5 5 0 0 1 12 6.4a5 5 0 0 1 8.1 6.2z"/></svg><small>Must-go</small></label></div>
+    <div class="photobox" id="photoBox">${photoBoxHTML(p)}</div>
     <div><span class="l" style="font-weight:800;font-size:13px;display:block;margin-bottom:5px">Type</span>
       <div class="cats">${CAT_KEYS.map(c => `<input type="radio" name="cat" id="f-cat-${c}" value="${c}" ${p.cat === c ? 'checked' : ''}><label for="f-cat-${c}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</label>`).join('')}</div></div>
     <div><span class="l">Plan for</span>
@@ -824,12 +832,25 @@ function renderPanelInner() {
       closed: [...document.querySelectorAll('[id^="f-closed-"]:checked')].map(x => +x.value) });
   });
   $('#f-note').addEventListener('input', e => { draft.note = e.target.value; });
+  // Photo: pick a file (camera roll / screenshot), or paste a copied image anywhere in the form.
+  const takePhoto = async blob => {
+    const box = $('#photoBox'); box.classList.add('busy');
+    try { draft._photo = await photos.shrink(blob); } catch { toast('That picture couldn’t be read. Try another one.'); }
+    box.classList.remove('busy'); box.innerHTML = photoBoxHTML(draft);
+  };
+  f.addEventListener('change', e => { if (e.target.id === 'f-photo' && e.target.files[0]) takePhoto(e.target.files[0]); });
+  f.addEventListener('click', e => { if (e.target.closest('[data-phremove]')) { draft._photo = ''; $('#photoBox').innerHTML = photoBoxHTML(draft); } });
+  f.addEventListener('paste', e => { const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/')); if (it) { e.preventDefault(); takePhoto(it.getAsFile()); } });
   $('#f-loc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyLoc(); } });
   f.addEventListener('submit', e => {
     e.preventDefault();
     draft.name = nm.value.trim(); draft.sorted = true;
     if (!draft.name) { nm.focus(); toast('Give it a name first.'); return; }
     const pending = $('#f-tag')?.value.trim(); if (pending) addTag(pending);
+    if (draft._photo !== undefined) {
+      if (draft._photo) { const at = photos.put(draft.id, draft._photo); if (at) draft.photoAt = at; else toast('This phone’s storage for the app is full, so the photo wasn’t saved.'); }
+      else { photos.remove(draft.id); draft.photoAt = 0; }
+    }
     const saved = savePlace(draft);
     editSnap = null;
     toast(isNew ? 'Pinned!' : 'Saved');
@@ -2009,6 +2030,25 @@ function keepVisible(ll) {
 map.on('dragstart', () => { if (isMobile() && panelEl.dataset.sheet === 'full') setSheet('half'); });
 
 /* ---------- flows ---------- */
+// The edit form's photo spot. draft._photo: undefined = unchanged, '' = removed, a data URL = newly picked.
+function photoBoxHTML(p) {
+  const src = p._photo !== undefined ? p._photo : photos.url(p.id, p.photoAt);
+  return `${src ? `<img class="phprev" src="${src}" alt="">` : `<span class="phempty" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.5h3l1.6-2.2h6.8L17 8.5h3v10H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.3" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`}
+    <div class="phtx"><span class="l">Photo <small class="opt">so you know it when you see it</small></span>
+      <div class="row"><label class="btn ghost phpick">${src ? 'Change' : 'Add a photo'}<input type="file" accept="image/*" id="f-photo" hidden></label>${src ? '<button type="button" class="linkbtn sm" data-phremove>Remove</button>' : ''}</div>
+      <small class="fine">A screenshot from Google Maps works well${isMobile() ? '' : '. You can also paste a copied picture here'}.</small></div>`;
+}
+// Tap the photo on a place card: show it big over everything; tap or Escape closes.
+function showPhoto(p) {
+  const src = photos.url(p.id, p.photoAt); if (!src) return;
+  const el = document.createElement('div');
+  el.className = 'phlight'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `Photo of ${p.name}`);
+  el.innerHTML = `<img src="${src}" alt="Photo of ${esc(p.name)}"><span>${esc(p.name)}</span><button type="button" class="btn">Close</button>`;
+  const close = () => { el.remove(); removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  el.addEventListener('click', close); addEventListener('keydown', onKey);
+  document.body.appendChild(el); el.querySelector('button').focus();
+}
 function openEditor(p) { draft = { ...p, tags: [...(p.tags || [])] }; view = { kind: 'edit' }; setMode('browse'); renderMap(); renderPanel(); setSheet('full'); editSnap = editSig(); }
 // Leaving the edit form with unsaved changes asks first (the user's choice): Keep editing / Discard.
 // Cancel inside the form and Save don't ask. editSnap is the form as it opened; null = nothing to protect.
@@ -2502,6 +2542,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (t.closest('[data-addday]')) { addDay(); return; }
   const dadd = t.closest('[data-dayadd]'); if (dadd) { openDayPick(+dadd.dataset.dayadd); return; }
   const dt = t.closest('[data-daytitle]'); if (dt) { editDayTitle(dt); return; }
+  const phv = t.closest('[data-phview]'); if (phv) { const p = places.find(x => x.id === phv.dataset.phview); if (p) showPhoto(p); return; }
   const dd = t.closest('[data-delday]');
   if (dd) { const d = +dd.dataset.delday, box = $('#dayact-' + d); box.innerHTML = `<span class="fine">Remove Day ${d}? Its places go back to “Not planned”.</span><button type="button" class="btn danger" data-deldayyes="${d}">Remove</button><button type="button" class="btn ghost" data-deldayno>Keep</button>`; return; }
   const ddy = t.closest('[data-deldayyes]'); if (ddy) { removeDay(+ddy.dataset.deldayyes); return; }
@@ -2579,6 +2620,16 @@ document.querySelector('.panel').addEventListener('click', e => {
 document.querySelector('.panel').addEventListener('change', e => {
   if (view.kind === 'spend') { spend.onChange(e.target, spendCtx()); return; }
   if (view.kind === 'bills') { bills.onChange(e.target, billsCtx()); return; }
+  const pha = e.target.closest?.('[data-phadd]');
+  if (pha && pha.files[0]) {
+    const id = pha.dataset.phadd;
+    photos.shrink(pha.files[0]).then(d => {
+      const at = photos.put(id, d);
+      if (!at) { toast('This phone’s storage for the app is full, so the photo wasn’t saved.'); return; }
+      updatePlace(id, { photoAt: at }); renderMap(); renderPanel(); toast('Photo added');
+    }).catch(() => toast('That picture couldn’t be read. Try another one.'));
+    return;
+  }
   if (e.target.id === 'trip-start') { saveTrip({ start: e.target.value }); if (listMode === 'today') applyListMode('today'); renderMap(); renderPanel(); return; }
   const dpk = e.target.closest?.('[data-dp]');
   if (dpk && view.kind === 'daypick') { const pb = $('#pbody'), top = pb.scrollTop; dpk.checked ? view.picks.add(dpk.dataset.dp) : view.picks.delete(dpk.dataset.dp); renderPanel(); pb.scrollTop = top; return; }
@@ -2604,11 +2655,12 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
     setInterval(() => { if (document.visibilityState === 'visible') loadViewOnly(); }, 60000);
     return;
   }
-  load(); loadTrip(); spend.load(); ess.load(); bills.load(); tt.load(); spend.setShares(bills.myShares);
+  load(); loadTrip(); spend.load(); ess.load(); bills.load(); tt.load(); photos.load(); spend.setShares(bills.myShares);
   // Pins gained time/end (29 Nov 2026). A device that ran an older version kept copies without them, which look
   // up to date. Forgetting what the server has makes the next sync take the server's copy on equal timestamps
   // (syncRows treats a row it hasn't seen as the server's); local edits that are newer still go up.
-  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 2) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '2'); } } catch {}
+  // 3 = photoAt (29 Nov 2026).
+  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 3) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '3'); } } catch {}
   await seedOnFirstVisit();
   { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
   renderMap(); renderPanel();
@@ -2620,6 +2672,7 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
     onJoined: () => { view = { kind: 'sync' }; draft = null; renderPanel(); toast('This device is now synced with your trip'); },
   });
   renderStatus(sync.getStatus());
+  sync.onSyncTick(syncPhotos); syncPhotos();
   ess.startSync({ onChange: () => { if ((view.kind === 'essentials' && !view.edit) || (view.kind === 'list' && listMode === 'time' && !view.tt)) renderPanel(); } });
   // Shared bills: a remote change refreshes whichever money panel is open.
   bills.startSync({ onChange: local => {
