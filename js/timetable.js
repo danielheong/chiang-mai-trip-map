@@ -103,7 +103,7 @@ function dayHTML(d, ctx) {
     ${title ? `<div class="dtitle ro">${esc(title)}</div>` : ''}
     ${rows ? `<div class="ttlist">${rows}</div>` : `<p class="lnote ttempty">${loose.length ? 'Nothing on the clock yet.' : 'Nothing planned yet.'}</p>`}
     ${anytime}
-    ${ro ? '' : `<div class="dayact"><button type="button" class="tchip" data-ttadd="${d}">+ Add to timetable</button>${all.length ? '' : `<button type="button" class="tchip" data-dayadd="${d}">+ Add places</button>`}</div>`}
+    ${ro ? '' : `<div class="dayact"><button type="button" class="tchip" data-dayadd="${d}">+ Add places</button><button type="button" class="tchip" data-ttadd="${d}">+ Add something else</button></div>`}
   </section>`;
 }
 

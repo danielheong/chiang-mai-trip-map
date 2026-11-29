@@ -2,16 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291311';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291311';
-import * as sync from './sync.js?v=202611291311';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291311';
-import * as spend from './expenses.js?v=202611291311';
-import * as ess from './essentials.js?v=202611291311';
-import * as bills from './bills.js?v=202611291311';
-import * as tt from './timetable.js?v=202611291311';
-import * as photos from './photos.js?v=202611291311';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291311';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291329';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291329';
+import * as sync from './sync.js?v=202611291329';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291329';
+import * as spend from './expenses.js?v=202611291329';
+import * as ess from './essentials.js?v=202611291329';
+import * as bills from './bills.js?v=202611291329';
+import * as tt from './timetable.js?v=202611291329';
+import * as photos from './photos.js?v=202611291329';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291329';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -1280,23 +1280,26 @@ function removeDay(d) {
   if (dayFocus === d) dayFocus = null; else if (dayFocus > d) dayFocus--;
   persist(); renderMap(); renderPanel(); toast(`Day ${d} removed. Its places are back in “Not planned”.`);
 }
+// Opened from the Timetable (from: 'time'), each ticked place also gets a time box, and Save / Back return there.
 function openDayPick(d) {
-  view = { kind: 'daypick', day: d, picks: new Set(stopsOf(d).map(p => p.id)) };
+  view = { kind: 'daypick', day: d, picks: new Set(stopsOf(d).map(p => p.id)), from: listMode, times: {} };
   renderPanel(); setSheet('full');
 }
 function renderDayPick(head, body) {
   const d = view.day, picks = view.picks;
   const rows = [...places].sort((a, b) => ((a.day === d) - (b.day === d)) * -1 || (!!a.day - !!b.day) || a.name.localeCompare(b.name));
-  head.innerHTML = `<button type="button" class="back" data-back-days>‹ Days</button>
+  const timed = view.from === 'time';
+  const timeOf = p => (p.id in view.times ? view.times[p.id] : p.day === d ? p.time : '');
+  head.innerHTML = `<button type="button" class="back" data-back-days>‹ ${timed ? 'Timetable' : 'Days'}</button>
     <h2 style="margin-top:6px">Day ${d}${dayTitle(d) ? ` <small>${esc(dayTitle(d))}</small>` : ''}</h2>`;
   body.innerHTML = `<div class="form imp">
-    <p class="fine" style="margin:0">Tick the places for Day ${d}. Places already on another day move here.</p>
+    <p class="fine" style="margin:0">Tick the places for Day ${d}${timed ? ' and give them a time if you like' : ''}. Places already on another day move here.</p>
     <div class="improws">${rows.map(p => `
       <div class="improw${picks.has(p.id) ? '' : ' off'}">
         <input type="checkbox" id="dp-${esc(p.id)}" data-dp="${esc(p.id)}" ${picks.has(p.id) ? 'checked' : ''} aria-label="Plan ${esc(p.name)} for Day ${d}">
         <label for="dp-${esc(p.id)}" class="impdot">${dotFor(p)}</label>
         <label for="dp-${esc(p.id)}" class="impname"><b>${esc(p.name)}</b><small>${p.day && p.day !== d ? `Now on Day ${p.day}` : p.day === d ? `On Day ${d}` : 'Not planned'}${p.visited ? ' · visited' : ''}</small></label>
-        <span></span>
+        ${timed && picks.has(p.id) ? `<input type="time" class="dptime" data-dptime="${esc(p.id)}" value="${timeOf(p) || ''}" aria-label="Time for ${esc(p.name)} on Day ${d}">` : '<span></span>'}
       </div>`).join('')}</div>
     <div class="row"><button type="button" class="btn primary" data-dpsave>Save Day ${d}</button><button type="button" class="btn ghost" data-back-days>Cancel</button></div></div>`;
 }
@@ -1304,13 +1307,22 @@ function saveDayPick() {
   const d = view.day, picks = view.picks, now = Date.now();
   let order = Math.max(0, ...stopsOf(d).filter(p => picks.has(p.id)).map(p => p.order || 0));
   for (const p of places) {
-    if (picks.has(p.id) && p.day !== d) Object.assign(p, { day: d, order: ++order, updatedAt: now });
-    else if (!picks.has(p.id) && p.day === d) Object.assign(p, { day: null, order: 0, updatedAt: now });
+    if (picks.has(p.id) && p.day !== d) Object.assign(p, { day: d, order: ++order, updatedAt: now, time: '', end: '' });
+    else if (!picks.has(p.id) && p.day === d) Object.assign(p, { day: null, order: 0, updatedAt: now, time: '', end: '' });
+    if (picks.has(p.id) && p.id in view.times && view.times[p.id] !== p.time) Object.assign(p, { time: view.times[p.id], end: view.times[p.id] ? p.end : '', updatedAt: now });
   }
   if (d > trip.days) saveTrip({ days: d });
+  resortDay(d);
   persist();
-  view = { kind: 'list' }; if (listMode !== 'today') listMode = 'days'; renderMap(); renderPanel();
+  leaveDayPick(d);
   toast(`Day ${d}: ${picks.size} ${picks.size === 1 ? 'place' : 'places'}`);
+}
+// Back to where the picker was opened from: Timetable (that day shown), Today, or All days.
+function leaveDayPick(d) {
+  const from = view.from;
+  view = { kind: 'list' };
+  if (from === 'time') { listMode = 'time'; dayFocus = d; } else if (listMode !== 'today') listMode = 'days';
+  renderMap(); renderPanel();
 }
 function editDayTitle(btn) {
   const d = +btn.dataset.daytitle;
@@ -2582,7 +2594,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (dd) { const d = +dd.dataset.delday, box = $('#dayact-' + d); box.innerHTML = `<span class="fine">Remove Day ${d}? Its places go back to “Not planned”.</span><button type="button" class="btn danger" data-deldayyes="${d}">Remove</button><button type="button" class="btn ghost" data-deldayno>Keep</button>`; return; }
   const ddy = t.closest('[data-deldayyes]'); if (ddy) { removeDay(+ddy.dataset.deldayyes); return; }
   if (t.closest('[data-deldayno]')) { renderPanel(); return; }
-  if (t.closest('[data-back-days]')) { view = { kind: 'list' }; if (listMode !== 'today') listMode = 'days'; renderMap(); renderPanel(); return; }
+  if (t.closest('[data-back-days]')) { if (view.kind === 'daypick') leaveDayPick(view.day); else { view = { kind: 'list' }; if (listMode !== 'today') listMode = 'days'; renderMap(); renderPanel(); } return; }
   if (t.closest('[data-dpsave]')) { saveDayPick(); return; }
   if (t.closest('[data-hidevisited]')) { hideVisited = !hideVisited; renderMap(); renderPanel(); return; }
   if (t.closest('[data-locate]')) { startLocate(); return; }
@@ -2658,6 +2670,8 @@ document.querySelector('.panel').addEventListener('change', e => {
   const pha = e.target.closest?.('[data-phadd]');
   if (pha && pha.files[0]) { photoToPlace(pha.dataset.phadd, pha.files[0]); return; }
   if (e.target.id === 'trip-start') { saveTrip({ start: e.target.value }); if (listMode === 'today') applyListMode('today'); renderMap(); renderPanel(); return; }
+  const dpt = e.target.closest?.('[data-dptime]');
+  if (dpt && view.kind === 'daypick') { view.times[dpt.dataset.dptime] = /^\d\d:\d\d$/.test(dpt.value) ? dpt.value : ''; return; }
   const dpk = e.target.closest?.('[data-dp]');
   if (dpk && view.kind === 'daypick') { const pb = $('#pbody'), top = pb.scrollTop; dpk.checked ? view.picks.add(dpk.dataset.dp) : view.picks.delete(dpk.dataset.dp); renderPanel(); pb.scrollTop = top; return; }
   const sd = e.target.closest?.('[data-setday]');
