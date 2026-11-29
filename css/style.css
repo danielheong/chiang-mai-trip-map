@@ -677,7 +677,7 @@ button{cursor:pointer}
 .ecall span{font-size:13px;font-weight:600;line-height:1.2}
 .ecall small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
 .extras .xrow{display:grid;grid-template-columns:2fr 3fr;gap:6px;margin-bottom:6px}
-.form.ess select,.form.ess input[type=date]{width:100%;border:1.5px solid var(--line);background:var(--paper);border-radius:14px;padding:8px 10px}
+.form.ess select,.form.ess input[type=date],.form.ess input[type=time]{width:100%;border:1.5px solid var(--line);background:var(--paper);border-radius:14px;padding:8px 10px}
 .driver{position:fixed;inset:0;z-index:5000;background:rgba(63,58,49,.55);display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px))}
 .dcard{width:min(560px,100%);max-height:100%;overflow:auto;background:#fff;color:#1d1b17;border-radius:24px;padding:24px 22px;display:flex;flex-direction:column;gap:10px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:"Sarabun","Thonburi","Noto Sans Thai",system-ui,sans-serif}
 .dlead{font-size:22px;font-weight:600}
@@ -1138,3 +1138,53 @@ input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;font-f
 :root[data-theme="night"] .tab[aria-current="page"] svg .w{opacity:.9}
 /* Day colours used as text (day headings, "Today") are lifted at night so the deep reds and blues read on indigo. */
 :root[data-theme="night"] :is(.dnum,.ddate b){color:color-mix(in srgb,var(--dc) 55%,#fff)}
+
+/* ---------- timetable (29 Nov 2026): Plan → Timetable, js/timetable.js ----------
+   A time column, a rail in the day's colour, then cards: stops (white), your own entries (paper), flights and
+   stay from Trip essentials (dashed). Desktop with all days: the panel widens (html.ttwide) into day columns. */
+.ttday{border:1.5px solid color-mix(in srgb,var(--dc) 45%,transparent);border-left:7px solid var(--dc);border-radius:6px 18px 18px 6px;
+  background:color-mix(in srgb,var(--dc) 8%,var(--card));padding:8px 8px 8px 10px;margin:10px 0;min-width:0}
+.ttday.today{box-shadow:0 0 0 2px color-mix(in srgb,var(--dc) 45%,transparent)}
+.ttday .dayhead{padding-bottom:6px;border-bottom:1.5px dashed color-mix(in srgb,var(--dc) 50%,transparent);margin-bottom:6px}
+.ttday .dcount{font-family:var(--f-body);font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.ttlist,.ttany{display:grid}
+.ttrow{display:grid;grid-template-columns:44px 14px minmax(0,1fr);column-gap:6px;align-items:stretch}
+.tttime{font:700 14px/1.15 var(--f-body);font-variant-numeric:tabular-nums;color:var(--ink);text-align:right;padding-top:11px}
+.tttime small{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}
+.ttrail{position:relative}
+.ttrail::before{content:"";position:absolute;left:6px;top:0;bottom:0;border-left:2px solid color-mix(in srgb,var(--dc) 55%,transparent)}
+.ttlist > .ttrow:first-child .ttrail::before{top:14px}
+.ttlist > .ttrow:last-child .ttrail::before{bottom:calc(100% - 18px)}
+.ttrail i{position:absolute;left:0;top:12px;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--dc);box-sizing:border-box}
+.k-ess .ttrail i{border-style:dotted;border-color:var(--teal)}
+.k-entry .ttrail i{background:var(--dc)}
+.ttcard{display:flex;align-items:center;gap:10px;width:100%;min-width:0;text-align:left;margin:3px 0;padding:7px 10px;border:1.5px solid var(--line);border-radius:14px;background:var(--row);color:var(--ink);font:inherit;cursor:pointer}
+.ttcard .dot{flex:none;width:30px;height:30px}
+.ttcard.entry{background:var(--paper)}
+.ttcard.essi{background:transparent;border:1.8px dashed color-mix(in srgb,var(--teal) 60%,transparent)}
+.ttcard.visited{opacity:.92}.ttcard.visited b{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--ink) 40%,transparent)}
+.ttcard:disabled{cursor:default}
+.tttx{display:grid;min-width:0}
+.tttx b{font-family:var(--f-hand);font-weight:400;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+.tttx b .heart{color:var(--red)}
+.tttx small{font-size:12.5px;color:var(--muted);line-height:1.3;overflow-wrap:anywhere}
+.tttype{font:800 10.5px/1.2 var(--f-body);letter-spacing:.07em;text-transform:uppercase;color:var(--teal)}
+.ttwarn{color:var(--danger);font-weight:700}
+.ttnote .ttmid{font-size:12px;font-weight:600;color:var(--muted);padding:2px 0 3px}
+.ttleg .ttmid::before{content:"··· ";letter-spacing:1px}
+.ttfree .ttmid{color:var(--sage-dk);font-style:italic}
+.ttclash .ttmid{color:var(--danger)}
+.ttany{margin-top:8px;padding-top:6px;border-top:1.5px dashed color-mix(in srgb,var(--dc) 40%,transparent)}
+.ttany .eyebrow{margin:0 0 2px 2px}
+.ttany .tttime{padding-top:0}
+.ttany .ttrail::before{display:none}
+.ttany .ttrail i{border-style:dashed}
+.ttempty{margin:4px 2px}
+.sttime{font:700 12px/1 var(--f-body);font-variant-numeric:tabular-nums;color:var(--ink)}
+.qtimes{display:flex;gap:10px;flex-wrap:wrap}.qtimes .qdate{flex:1 1 140px}
+.ftime{margin-top:8px}.ftime .opt{font-size:15px}
+/* desktop: all days as columns */
+html.ttwide .app{grid-template-columns:minmax(0,1fr) min(820px,64vw)}
+.tt.ttcols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(250px,1fr);gap:10px;overflow-x:auto;padding-bottom:6px;align-items:start}
+.tt.ttcols .ttday{margin:0}
+:root:not([data-theme="night"]) .tttype{color:color-mix(in srgb,var(--teal) 82%,#000)}   /* AA on the day-tinted dashed cards */

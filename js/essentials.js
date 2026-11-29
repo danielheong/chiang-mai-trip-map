@@ -5,13 +5,14 @@
 // the trip code and stored under a separate, derived namespace. So every device with the trip
 // code gets it, the server can't read it, and view-only links (which read the pin rows of the
 // real trip code) never include it.
-import { rpc, isConfigured, getCode, onSyncTick } from './sync.js?v=202611190015';
+import { rpc, isConfigured, getCode, onSyncTick } from './sync.js?v=202611291209';
 
 const KEY = 'cm-trip-map-essentials';
 const ROW = '__ess';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const date = v => (DATE_RE.test(v) ? v : ''), time = v => (TIME_RE.test(v) ? v : '');
 
 function clean(d) {
   d = d && typeof d === 'object' ? d : {};
@@ -19,7 +20,9 @@ function clean(d) {
   return {
     stayName: str(d.stayName, 80), stayAddr: str(d.stayAddr, 240), stayThai: str(d.stayThai, 240), stayPhone: str(d.stayPhone, 40),
     checkIn: DATE_RE.test(d.checkIn) ? d.checkIn : '', checkOut: DATE_RE.test(d.checkOut) ? d.checkOut : '', stayRef: str(d.stayRef, 60),
+    checkInTime: time(d.checkInTime), checkOutTime: time(d.checkOutTime),
     arrive: str(d.arrive, 120), depart: str(d.depart, 120),
+    arriveDate: date(d.arriveDate), arriveTime: time(d.arriveTime), departDate: date(d.departDate), departTime: time(d.departTime),
     insurer: str(d.insurer, 160), embassy: str(d.embassy, 80), notes: str(d.notes, 1500),
     extra, updatedAt: +d.updatedAt || 0,
   };
@@ -31,9 +34,18 @@ function save(next) {
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
   schedule();
 }
+// Flights and the stay as timetable items ({ key, date, time, what, sub }); only the ones with a date.
+export function timeline() {
+  const d = data, out = [];
+  if (d.arriveDate) out.push({ key: 'arrive', date: d.arriveDate, time: d.arriveTime, what: 'Flight lands', sub: d.arrive });
+  if (d.checkIn) out.push({ key: 'checkin', date: d.checkIn, time: d.checkInTime, what: 'Check in', sub: d.stayName });
+  if (d.checkOut) out.push({ key: 'checkout', date: d.checkOut, time: d.checkOutTime, what: 'Check out', sub: d.stayName });
+  if (d.departDate) out.push({ key: 'depart', date: d.departDate, time: d.departTime, what: 'Flight leaves', sub: d.depart });
+  return out;
+}
 const isEmpty = () => !(data.stayName || data.stayAddr || data.stayThai || data.arrive || data.depart || data.extra.length || data.insurer || data.embassy || data.notes || data.stayRef);
 export const summary = () => ({ stayName: data.stayName, empty: isEmpty() });
-const fmtDate = d => (d ? new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+const when = (dt, tm) => [fmtDate(dt), tm].filter(Boolean).join(' '), fmtDate = d => (d ? new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 const tel = n => `tel:${String(n).replace(/[^0-9+]/g, '')}`;
 
 // Thailand-wide numbers.
@@ -58,8 +70,8 @@ export function render(head, body, view, ctx) {
       ${d.stayThai ? `<p class="eaddr thai" lang="th">${esc(d.stayThai)}</p>` : ''}
       ${d.stayName || d.stayAddr || d.stayThai ? `<div class="row"><button type="button" class="btn primary" data-edriver>Show to driver</button>${d.stayPhone ? `<a class="btn" href="${tel(d.stayPhone)}">Call ${esc(d.stayPhone)}</a>` : ''}</div>` : ''}
       ${stayPin ? ctx.goButtons(stayPin) : ''}
-      <div class="egrid">${row('Check-in', fmtDate(d.checkIn), false)}${row('Check-out', fmtDate(d.checkOut), false)}${row('Booking ref', d.stayRef)}</div></section>`;
-    if (d.arrive || d.depart) out += `<section class="esec"><h3 class="ehead">Flights</h3><div class="egrid">${row('Arriving', d.arrive)}${row('Leaving', d.depart)}</div></section>`;
+      <div class="egrid">${row('Check-in', [fmtDate(d.checkIn), d.checkInTime].filter(Boolean).join(' · '), false)}${row('Check-out', [fmtDate(d.checkOut), d.checkOutTime].filter(Boolean).join(' · '), false)}${row('Booking ref', d.stayRef)}</div></section>`;
+    if (d.arrive || d.depart || d.arriveDate || d.departDate) out += `<section class="esec"><h3 class="ehead">Flights</h3><div class="egrid">${row('Arriving', [d.arrive, when(d.arriveDate, d.arriveTime)].filter(Boolean).join(' · '))}${row('Leaving', [d.depart, when(d.departDate, d.departTime)].filter(Boolean).join(' · '))}</div></section>`;
     if (d.extra.length) out += `<section class="esec"><h3 class="ehead">Bookings</h3><div class="egrid">${d.extra.map(x => row(esc(x.label || 'Booking'), x.value)).join('')}</div></section>`;
   }
   out += `<section class="esec"><h3 class="ehead">If something goes wrong</h3>
@@ -87,10 +99,17 @@ function formHTML(ctx) {
     ${f('stayPhone', 'Phone', d.stayPhone, '+66 …', 'inputmode="tel"')}
     <div class="two"><div><label class="l" for="e-checkIn">Check-in</label><input type="date" id="e-checkIn" name="checkIn" value="${d.checkIn}"></div>
       <div><label class="l" for="e-checkOut">Check-out</label><input type="date" id="e-checkOut" name="checkOut" value="${d.checkOut}"></div></div>
+    <div class="two"><div><label class="l" for="e-checkInTime">Check-in time</label><input type="time" id="e-checkInTime" name="checkInTime" value="${d.checkInTime}"></div>
+      <div><label class="l" for="e-checkOutTime">Check-out time</label><input type="time" id="e-checkOutTime" name="checkOutTime" value="${d.checkOutTime}"></div></div>
     ${f('stayRef', 'Booking reference', d.stayRef)}
     <h3 class="ehead">Flights</h3>
-    ${f('arrive', 'Arriving', d.arrive, 'e.g. AK852 · Sat 14 Nov · lands 10:35')}
-    ${f('depart', 'Leaving', d.depart, 'e.g. AK853 · Wed 18 Nov · departs 11:20')}
+    ${f('arrive', 'Arriving', d.arrive, 'e.g. AK852 from KUL')}
+    <div class="two"><div><label class="l" for="e-arriveDate">Lands on</label><input type="date" id="e-arriveDate" name="arriveDate" value="${d.arriveDate}"></div>
+      <div><label class="l" for="e-arriveTime">at <small class="opt">local time</small></label><input type="time" id="e-arriveTime" name="arriveTime" value="${d.arriveTime}"></div></div>
+    ${f('depart', 'Leaving', d.depart, 'e.g. AK853 to KUL')}
+    <div class="two"><div><label class="l" for="e-departDate">Takes off on</label><input type="date" id="e-departDate" name="departDate" value="${d.departDate}"></div>
+      <div><label class="l" for="e-departTime">at <small class="opt">local time</small></label><input type="time" id="e-departTime" name="departTime" value="${d.departTime}"></div></div>
+    <p class="fine" style="margin:-6px 0 0">With a date and time, flights and check-in show up on the Plan tab’s Timetable.</p>
     <h3 class="ehead">Other bookings</h3>
     <div class="extras">${extra.map((x, i) => `<div class="xrow"><input type="text" name="xl${i}" value="${esc(x.label)}" placeholder="What (e.g. Cooking class)" aria-label="Booking ${i + 1}: what"><input type="text" name="xv${i}" value="${esc(x.value)}" placeholder="Reference, time, phone" aria-label="Booking ${i + 1}: details"></div>`).join('')}</div>
     <p class="fine" style="margin:-6px 0 0">Save to get another empty row.</p>
@@ -109,6 +128,7 @@ export function onSubmit(form, ctx) {
   const extra = [];
   for (let i = 0; i < 12; i++) if (fd.has('xl' + i)) extra.push({ label: g('xl' + i), value: g('xv' + i) });
   save({ stayName: g('stayName'), stayAddr: g('stayAddr'), stayThai: g('stayThai'), stayPhone: g('stayPhone'), checkIn: g('checkIn'), checkOut: g('checkOut'), stayRef: g('stayRef'),
+    checkInTime: g('checkInTime'), checkOutTime: g('checkOutTime'), arriveDate: g('arriveDate'), arriveTime: g('arriveTime'), departDate: g('departDate'), departTime: g('departTime'),
     arrive: g('arrive'), depart: g('depart'), insurer: g('insurer'), embassy: g('embassy'), notes: g('notes'), extra });
   ctx.view.edit = false; ctx.rerender(); ctx.toast('Essentials saved');
 }

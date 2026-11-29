@@ -2,14 +2,15 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611190015';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611190015';
-import * as sync from './sync.js?v=202611190015';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611190015';
-import * as spend from './expenses.js?v=202611190015';
-import * as ess from './essentials.js?v=202611190015';
-import * as bills from './bills.js?v=202611190015';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611190015';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291209';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291209';
+import * as sync from './sync.js?v=202611291209';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291209';
+import * as spend from './expenses.js?v=202611291209';
+import * as ess from './essentials.js?v=202611291209';
+import * as bills from './bills.js?v=202611291209';
+import * as tt from './timetable.js?v=202611291209';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291209';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -89,12 +90,15 @@ function saveTrip(patch) {
   sync.schedule();
 }
 if (viewOnly) document.documentElement.classList.add('viewonly');
+tt.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
+const PLAN_MODES = ['today', 'days', 'time'];
+const isPlanMode = m => PLAN_MODES.includes(m);
 let mode = 'browse';            // browse | adding
 let view = { kind: 'list' };    // list | edit | preview {item}
 let draft = null;
 let filters = new Set(CAT_KEYS);
 let tagFilter = new Set();      // lower-cased tags; empty = show all
-let listMode = 'type';          // today | type | near | days
+let listMode = 'type';          // today | type | near | days | time (timetable)
 let filtersOpen = false;
 let hideVisited = false;
 let dayFocus = null;            // a day number to show only that day's stops (and its route)
@@ -150,6 +154,7 @@ function cleanPlace(p) {
     hours: cleanHours(p.hours),
     price: Number.isInteger(+p.price) && +p.price >= 0 && +p.price <= 4 ? +p.price : 0,
     sorted: !!p.sorted,   // false = came in as "Other" and hasn't been given a type yet
+    time: HHMM.test(p.time) ? p.time : '', end: HHMM.test(p.time) && HHMM.test(p.end) ? p.end : '',   // planned time on its day (Timetable)
   };
 }
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -175,9 +180,10 @@ function allTags() {
   return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 function savePlace(p) {
-  const clean = cleanPlace({ ...p, updatedAt: Date.now() });
+  const clean = cleanPlace({ ...p, updatedAt: Date.now(), ...(p.day ? {} : { time: '', end: '' }) });   // a time only means something on a day
   const i = places.findIndex(x => x.id === clean.id);
   if (i >= 0) places[i] = clean; else places.push(clean);
+  if (clean.day && clean.time) resortDay(clean.day);
   sync.forgetDeleted(clean.id);
   persist();
   return clean;
@@ -187,7 +193,8 @@ function deletePlace(id) { places = places.filter(p => p.id !== id); sync.markDe
 function applyRemote(list) {
   const m = list.find(x => x.id === META_ID);
   if (m) { trip = cleanTrip(m); try { localStorage.setItem(META_KEY, JSON.stringify(trip)); } catch {} }
-  places = list.filter(x => x.id !== META_ID).map(cleanPlace).filter(Boolean);
+  tt.applyRemote(list);
+  places = list.filter(x => x.id !== META_ID && !tt.isEntry(x)).map(cleanPlace).filter(Boolean);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(places)); } catch {}
   if (view.kind === 'edit') { renderMap(); return; }
   renderMap(); renderPanel();
@@ -271,7 +278,7 @@ function pinIcon(p, extra = '') {
   return L.divIcon({
     className: `pinicon${sel}${p.fav ? ' fav' : ''}${p.visited ? ' visited' : ''}${fxPin && fxPin.id === p.id ? ' fx-' + fxPin.kind : ''}${extra}`,
     iconSize: [48, 48], iconAnchor: [24, 44],
-    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
+    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || listMode === 'time' || dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
   });
 }
 function ideaIcon(i) {
@@ -516,6 +523,9 @@ function renderPanel() {
   const hadSheet = !!$('#panel > .qsheet-wrap');
   $('#panel > .qsheet-wrap')?.remove();
   try { renderPanelInner(); $('#panel').dataset.view = view.kind; decoratePanel(); } finally { rendering--; }
+  // Desktop timetable with all days: the panel widens so the days sit side by side as columns.
+  const wide = !isMobile() && view.kind === 'list' && listMode === 'time' && !dayFocus && tripDays() > 1;
+  if (document.documentElement.classList.contains('ttwide') !== wide) { document.documentElement.classList.toggle('ttwide', wide); map.invalidateSize(); }
   // Money's add/edit sheet is rendered with the list, then lifted out so it covers the whole panel (and the
   // list can't scroll it away). It only animates in when it newly opens, not on every re-render.
   const qs = $('#pbody .qsheet-wrap');
@@ -533,7 +543,7 @@ let shownScreen = null, rendering = 0, slideStage = null;
 const SLIDE_MS = 340;
 const scrollMemory = {};
 const SLIDE_TABS = ['map', 'plan', 'money', 'trip'];
-const SLIDE_MODES = ['today', 'type', 'near', 'days'];
+const SLIDE_MODES = ['today', 'type', 'near', 'days', 'time'];
 const SLIDE_SIDE = ['bills', 'spend'];
 function slideDepth(kind) {
   if (kind === 'list' || kind === 'trip') return 0;
@@ -617,7 +627,7 @@ function slidePanel(move, old, withSky) {
    carries on from where the finger left it, or springs back. Screens with unsaved typing don't swipe. */
 let swipe = null;
 function swipeTargets() {
-  if (!useTabs() || mode !== 'browse' || view.edit || view.adding || ['edit', 'import', 'daypick'].includes(view.kind)) return null;
+  if (!useTabs() || mode !== 'browse' || view.edit || view.adding || view.tt || ['edit', 'import', 'daypick'].includes(view.kind)) return null;
   if (slideDepth(view.kind) > 0) return $('#phead [data-back], #phead [data-back-days]') ? { prev: 'back', next: null } : null;
   const i = SLIDE_TABS.indexOf(currentTab());
   return i < 0 ? null : { prev: SLIDE_TABS[i - 1] || null, next: SLIDE_TABS[i + 1] || null };
@@ -680,11 +690,11 @@ function renderPanelInner() {
     const ti = todayInfo();
     const sub = listMode === 'today' && ti.state === 'on' ? `Day ${ti.day}${dayDate(ti.day).text ? ' · ' + esc(dayDate(ti.day).text) : ''}`
       : n ? `${n} ${n === 1 ? 'place' : 'places'}${nv ? ` · ${nv} visited` : ''}` : '';
-    head.innerHTML = `<div class="ptitle"><h2>${{ today: 'Today', days: 'Plan', near: 'Near me' }[listMode] || 'My places'}</h2>${sub ? `<span class="pcount">${sub}</span>` : ''}</div>
+    head.innerHTML = `<div class="ptitle"><h2>${{ today: 'Today', days: 'Plan', near: 'Near me', time: 'Timetable' }[listMode] || 'My places'}</h2>${sub ? `<span class="pcount">${sub}</span>` : ''}</div>
       ${n ? `<div class="modebar"><div class="modes" role="tablist" aria-label="Views">
-        ${(!useTabs() ? [['today', 'Today'], ['type', 'Places'], ['near', 'Near me'], ['days', 'Days']] : listMode === 'today' || listMode === 'days' ? [['today', 'Today'], ['days', 'All days']] : [['type', 'Places'], ['near', 'Near me']]).map(([k, t]) => `<button type="button" role="tab" class="mode" data-listmode="${k}" aria-selected="${listMode === k}">${t}</button>`).join('')}</div>
-        <button type="button" class="filterbtn" data-filtertoggle aria-expanded="${filtersOpen}" aria-label="Filter places${fcount ? `, ${fcount} active` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M7 12h10M10 17.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filter</span>${fcount ? `<b>${fcount}</b>` : ''}</button></div>` : ''}
-      ${n && filtersOpen ? `<div class="fdrawer">
+        ${(!useTabs() ? [['today', 'Today'], ['type', 'Places'], ['near', 'Near'], ['days', 'Days'], ['time', 'Times']] : isPlanMode(listMode) ? [['today', 'Today'], ['days', 'All days'], ['time', 'Timetable']] : [['type', 'Places'], ['near', 'Near me']]).map(([k, t]) => `<button type="button" role="tab" class="mode" data-listmode="${k}" aria-selected="${listMode === k}">${t}</button>`).join('')}</div>
+        ${listMode === 'time' ? '' : `<button type="button" class="filterbtn" data-filtertoggle aria-expanded="${filtersOpen}" aria-label="Filter places${fcount ? `, ${fcount} active` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M7 12h10M10 17.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filter</span>${fcount ? `<b>${fcount}</b>` : ''}</button>`}</div>` : ''}
+      ${n && filtersOpen && listMode !== 'time' ? `<div class="fdrawer">
         <div class="frow"><span class="flabel">Type</span><div class="filters" role="group" aria-label="Show types">${CAT_KEYS.map(c => `<button type="button" class="fchip" data-f="${c}" aria-pressed="${filters.has(c)}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</button>`).join('')}</div></div>
         ${allTags().length ? `<div class="frow"><span class="flabel">Tags</span><div class="filters" role="group" aria-label="Filter by tag">${allTags().map(t => `<button type="button" class="tchip" data-tf="${esc(t)}" aria-pressed="${tagFilter.has(t.toLowerCase())}">#${esc(t)}</button>`).join('')}</div></div>` : ''}
         <div class="frow"><span class="flabel">Visited</span><div class="filters"><button type="button" class="tchip" data-hidevisited aria-pressed="${hideVisited}">Hide visited places</button>${fcount ? '<button type="button" class="tclear" data-fclear>Clear all filters</button>' : ''}</div></div>
@@ -722,7 +732,7 @@ function renderPanelInner() {
     body.innerHTML = `<div class="idea card">
       <div class="hero">${dotFor(p)}<div><span class="tag">${CATS[p.cat].label}${p.price ? ' · ' + PRICE[p.price] : ''}${p.fav ? ' · <span class="heart">♥</span> must-go' : ''}</span>
       <h3>${esc(p.name)}</h3></div></div>
-      ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}</span>` : ''}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
+      ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}${p.time ? ` · ${p.time}${p.end ? '–' + p.end : ''}` : ''}</span>` : ''}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
       ${goButtons(p)}
       <div class="planrow">
         <button type="button" class="btn ${p.visited ? 'done' : ''}" data-visit="${esc(p.id)}" aria-pressed="${p.visited}">${p.visited ? '✓ Been here' : 'Mark as visited'}</button>
@@ -768,7 +778,8 @@ function renderPanelInner() {
     <div><span class="l" style="font-weight:800;font-size:13px;display:block;margin-bottom:5px">Type</span>
       <div class="cats">${CAT_KEYS.map(c => `<input type="radio" name="cat" id="f-cat-${c}" value="${c}" ${p.cat === c ? 'checked' : ''}><label for="f-cat-${c}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</label>`).join('')}</div></div>
     <div><span class="l">Plan for</span>
-      <div class="daychips" role="radiogroup" aria-label="Plan for which day">${['', ...Array.from({ length: Math.max(1, tripDays()) }, (_, i) => i + 1)].map(v => `<input type="radio" name="f-day" id="f-day-${v || 0}" value="${v}" ${(p.day || '') === v ? 'checked' : ''}><label for="f-day-${v || 0}"${v ? ` style="--dc:${dayColor(v)}"` : ''}>${v ? `<i></i>Day ${v}` : 'Not planned'}</label>`).join('')}</div></div>
+      <div class="daychips" role="radiogroup" aria-label="Plan for which day">${['', ...Array.from({ length: Math.max(1, tripDays()) }, (_, i) => i + 1)].map(v => `<input type="radio" name="f-day" id="f-day-${v || 0}" value="${v}" ${(p.day || '') === v ? 'checked' : ''}><label for="f-day-${v || 0}"${v ? ` style="--dc:${dayColor(v)}"` : ''}>${v ? `<i></i>Day ${v}` : 'Not planned'}</label>`).join('')}</div>
+      <div class="hours ftime"${p.day ? '' : ' hidden'}><span class="opt">Time</span><input type="time" id="f-time" value="${p.time || ''}" aria-label="Starts at"><span>to</span><input type="time" id="f-end" value="${p.end || ''}" aria-label="Ends at"></div></div>
     <div><label class="l" for="f-note">Notes</label><textarea id="f-note" placeholder="Opening hours, what to order, price, booking ref…" maxlength="2000">${esc(p.note)}</textarea></div>
     <details class="more"${p.exact ? '' : ' open'}><summary>More details <small>${p.exact ? 'icon, price, opening hours, tags, exact spot' : 'the spot is approximate · icon, price, hours, tags'}</small></summary>
     <div><span class="l">Icon</span>
@@ -807,7 +818,8 @@ function renderPanelInner() {
     if (e.target.id === 'f-fav') { draft.fav = e.target.checked; renderMap(); }
     if (e.target.name === 'icon') { draft.icon = e.target.value || null; renderMap(); }
     if (e.target.name === 'price') draft.price = +e.target.value;
-    if (e.target.name === 'f-day') { draft.day = pickDay(e.target.value); if (draft.day) draft.order = nextOrder(draft.day, draft.id); }
+    if (e.target.name === 'f-day') { draft.day = pickDay(e.target.value); if (draft.day) draft.order = nextOrder(draft.day, draft.id); $('.ftime').hidden = !draft.day; }
+    if (e.target.id === 'f-time' || e.target.id === 'f-end') { draft.time = $('#f-time').value; draft.end = $('#f-time').value ? $('#f-end').value : ''; }
     if (/^f-(open|close|closed-)/.test(e.target.id)) draft.hours = cleanHours({ open: $('#f-open').value, close: $('#f-close').value,
       closed: [...document.querySelectorAll('[id^="f-closed-"]:checked')].map(x => +x.value) });
   });
@@ -1002,7 +1014,7 @@ function currentTab() {
   if (k === 'bills' || k === 'spend') return 'money';
   if (TRIP_VIEWS.includes(k)) return 'trip';
   if (k === 'daypick') return 'plan';
-  return listMode === 'today' || listMode === 'days' ? 'plan' : 'map';
+  return isPlanMode(listMode) ? 'plan' : 'map';
 }
 function syncTabs() {
   const cur = currentTab();
@@ -1016,12 +1028,12 @@ function goTab(tab) {
   closePop(); draft = null; setMode('browse');
   if (tab === 'map') {
     if (same) { setSheet(panelEl.dataset.sheet === 'peek' ? 'half' : 'peek'); return; }
-    if (listMode === 'today' || listMode === 'days') applyListMode('type');
+    if (isPlanMode(listMode)) applyListMode('type');
     view = { kind: 'list' }; navMap(); renderPanel(); setSheet('peek');
   } else if (tab === 'plan') {
     if (same) { setSheet(panelEl.dataset.sheet === 'full' ? 'half' : 'full'); return; }
     const ti = todayInfo();
-    if (listMode !== 'today' && listMode !== 'days') applyListMode(ti.state === 'on' && stopsOf(ti.day).length ? 'today' : 'days');
+    if (!isPlanMode(listMode)) applyListMode(ti.state === 'on' && stopsOf(ti.day).length ? 'today' : 'days');
     view = { kind: 'list' }; navMap(); renderPanel(); setSheet('half');
   } else if (tab === 'money') {
     let last = ''; try { last = localStorage.getItem(MONEY_KEY) || ''; } catch {}
@@ -1041,7 +1053,7 @@ function decoratePanel() {
     back?.remove();
     const title = $('#phead .ptitle') || $('#phead h2');
     if (title) title.insertAdjacentHTML('afterend', seg); else $('#phead').insertAdjacentHTML('beforeend', seg);
-  } else if (back) back.textContent = TRIP_VIEWS.includes(k) ? '‹ Trip' : listMode === 'today' ? '‹ Today' : listMode === 'days' ? '‹ All days' : listMode === 'near' ? '‹ Near me' : '‹ Places';
+  } else if (back) back.textContent = TRIP_VIEWS.includes(k) ? '‹ Trip' : listMode === 'today' ? '‹ Today' : listMode === 'days' ? '‹ All days' : listMode === 'time' ? '‹ Timetable' : listMode === 'near' ? '‹ Near me' : '‹ Places';
 }
 // The Trip tab: essentials up top, then the look of the app, then the set-once things.
 function renderTrip(head, body) {
@@ -1202,7 +1214,7 @@ function daysBody(shown) {
         <span class="dcount">${items.length ? `${items.length} ${items.length === 1 ? 'stop' : 'stops'}` : 'empty'}</span>
       </div>
       ${ro ? (title ? `<div class="dtitle ro">${esc(title)}</div>` : '') : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}
-      ${stopsHTML(d, items, (p, i) => itemHTML(p, `<span class="stopn">${i + 1}</span>`, ro ? '' : `<span class="mv"><button type="button" data-move="${esc(p.id)}" data-dir="-1" aria-label="Move ${esc(p.name)} earlier" ${i ? '' : 'disabled'}>↑</button><button type="button" data-move="${esc(p.id)}" data-dir="1" aria-label="Move ${esc(p.name)} later" ${i < items.length - 1 ? '' : 'disabled'}>↓</button></span>`))}
+      ${stopsHTML(d, items, (p, i) => itemHTML(p, `<span class="stopn">${i + 1}</span>${p.time ? `<span class="sttime">${p.time}</span>` : ''}`, ro ? '' : `<span class="mv"><button type="button" data-move="${esc(p.id)}" data-dir="-1" aria-label="Move ${esc(p.name)} earlier" ${i ? '' : 'disabled'}>↑</button><button type="button" data-move="${esc(p.id)}" data-dir="1" aria-label="Move ${esc(p.name)} later" ${i < items.length - 1 ? '' : 'disabled'}>↓</button></span>`))}
       ${items.length > 1 && dayTotal(d) ? `<p class="daytotal">${items.length} stops · ${dayTotal(d)}</p>` : ''}
       ${items.length ? '' : `<div class="dayempty"><b>Nothing planned yet</b><span>${ro ? 'This day is still free.' : 'Pick from your places, or leave it free'}</span>${ro ? '' : `<button type="button" class="btn" data-dayadd="${d}">+ Add places</button>`}</div>`}
       ${ro ? '' : `<div class="dayact" id="dayact-${d}">
@@ -1233,6 +1245,7 @@ function addDay() {
 }
 function removeDay(d) {
   const now = Date.now();
+  tt.removeDay(d);
   for (const p of places) {
     if (p.day === d) Object.assign(p, { day: null, order: 0, updatedAt: now });
     else if (p.day > d) Object.assign(p, { day: p.day - 1, updatedAt: now });
@@ -1332,6 +1345,27 @@ function sortAdvance(done) {
   view.day = null; renderPanel(); sortFly();
 }
 const essCtx = () => ({ view, toast, copyText, rerender: renderPanel, stay: stayOf(), goButtons });
+/* ---------- timetable (js/timetable.js) ---------- */
+const isoOfDay = d => { const t = new Date(trip.start + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + d - 1); return t.toISOString().slice(0, 10); };
+const ttCtx = () => ({
+  view, toast, rerender: renderPanel, viewOnly, n: tripDays(), dayFocus, hasStart: !!trip.start,
+  columns: !isMobile() && !dayFocus, stopsOf, dayDate, dayTitle, dayColor, dayInk, dotFor, legText,
+  route: all => routeFor(all, onRouteReady), place: id => places.find(p => p.id === id),
+  weekday: d => (trip.start ? new Date(isoOfDay(d) + 'T12:00:00Z').getUTCDay() : null),
+  dayOfIso: iso => (trip.start && DATE_RE.test(iso) ? Math.round((Date.parse(iso + 'T00:00:00Z') - Date.parse(trip.start + 'T00:00:00Z')) / 864e5) + 1 : null),
+  fmtIso: iso => new Date(iso + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
+  essItems: viewOnly ? [] : ess.timeline(),
+  openEss: openEssentials, full: () => { if (isMobile()) setSheet('full'); },   // the add/edit sheet needs the whole panel on screen
+  setStopTime: (id, time, end) => { const p = places.find(x => x.id === id); if (!p) return; savePlace({ ...p, time, end }); renderMap(); renderPanel(); toast(time ? `${shortName(p.name)} at ${time}` : 'Time cleared'); },
+});
+// Stops with a time keep their clock order inside the day (Today and the route follow it); untimed stops keep their places.
+function resortDay(d) {
+  const items = stopsOf(d), slots = items.map((p, i) => (p.time ? i : -1)).filter(i => i >= 0);
+  const timed = slots.map(i => items[i]).sort((a, b) => a.time.localeCompare(b.time));
+  slots.forEach((s, k) => { items[s] = timed[k]; });
+  const now = Date.now();
+  items.forEach((x, k) => { if (x.order !== k + 1) Object.assign(x, { order: k + 1, updatedAt: now }); });
+}
 function openEssentials() { if (guardEdit(openEssentials)) return; draft = null; setMode('browse'); view = { kind: 'essentials', edit: false }; renderMap(); renderPanel(); setSheet('full'); ess.syncNow(); }
 
 /* ---------- today ---------- */
@@ -1347,7 +1381,7 @@ function todayInfo() {
 function nextCardHTML(p, idx, total) {
   const st = openStatus(p);
   return `<div class="nextcard">
-    <span class="eyebrow">Next stop · ${idx + 1} of ${total}</span>
+    <span class="eyebrow">Next stop · ${idx + 1} of ${total}${p.time ? ` · ${p.time}` : ''}</span>
     <button type="button" class="nexthead" data-open="${esc(p.id)}">${dotFor(p)}<span><b>${esc(p.name)}</b>
       <small>${[st ? st.text : '', me ? `${fmtDist(km(me, p))} from you` : '', p.price ? PRICE[p.price] : ''].filter(Boolean).map(esc).join(' · ') || CATS[p.cat].label}</small></span></button>
     ${p.note ? `<p class="nextnote">${esc(p.note)}</p>` : ''}
@@ -1420,9 +1454,9 @@ function todayBody() {
 }
 // Today shows only today's stops and route on the map; other tabs show everything.
 function applyListMode(m) {
-  listMode = m;
+  listMode = m; view.tt = null;
   const ti = todayInfo();
-  dayFocus = m === 'today' && ti.state === 'on' ? ti.day : m === 'days' ? dayFocus : null;
+  dayFocus = m === 'today' && ti.state === 'on' ? ti.day : m === 'days' ? dayFocus : m === 'time' ? dayFocus || (ti.state === 'on' ? ti.day : null) : null;
   if (m === 'near' && !me) startLocate();
 }
 
@@ -1446,6 +1480,7 @@ function listBody() {
     return `<p class="lnote">Closest first, from where you are now (straight line).</p>` + rows.map(([d, p]) => itemHTML(p, fmtDist(d))).join('');
   }
   if (listMode === 'days') return daysBody(shown);
+  if (listMode === 'time') return tt.body(ttCtx());
   if (listMode === 'today') return todayBody(shown);
   const s = stayOf();
   let out = sortCardHTML() + (s ? '' : `<p class="lnote">Pin your stay and each place will show how far it is from your bed.</p>`);
@@ -1485,7 +1520,7 @@ function moveStop(id, dir) {
 const routeLayer = L.layerGroup().addTo(map);
 function renderRoute() {
   routeLayer.clearLayers();
-  const days = dayFocus ? [dayFocus] : listMode === 'days' ? Array.from({ length: tripDays() }, (_, k) => k + 1) : [];
+  const days = dayFocus ? [dayFocus] : listMode === 'days' || listMode === 'time' ? Array.from({ length: tripDays() }, (_, k) => k + 1) : [];
   for (const d of days) {
     const stops = stopsOf(d).filter(visible);
     if (stops.length < 2) continue;
@@ -1496,7 +1531,7 @@ function renderRoute() {
 let routeTimer = null;
 function onRouteReady() {
   clearTimeout(routeTimer);
-  routeTimer = setTimeout(() => { renderRoute(); if (view.kind === 'list' && (listMode === 'days' || listMode === 'today')) { const pb = $('#pbody'), top = pb.scrollTop; renderPanel(); pb.scrollTop = top; } }, 50);
+  routeTimer = setTimeout(() => { renderRoute(); if (view.kind === 'list' && isPlanMode(listMode) && !view.tt) { const pb = $('#pbody'), top = pb.scrollTop; renderPanel(); pb.scrollTop = top; } }, 50);
 }
 // Stops of a day as rows with the travel time between each pair.
 function stopsHTML(d, items, rowFor) {
@@ -1603,7 +1638,8 @@ async function loadViewOnly() {
     const rows = await sync.rpc('trip_view_get', { p_view: VIEW_CODE });
     const all = Array.isArray(rows) ? rows : [];
     const m = all.find(r => r.id === META_ID); if (m) trip = cleanTrip(m.data);
-    places = all.filter(r => r.id !== META_ID).map(r => cleanPlace({ ...r.data, id: r.id })).filter(Boolean);
+    tt.applyRemote(all.map(r => ({ ...r.data, id: r.id })), false);
+    places = all.filter(r => r.id !== META_ID && !tt.isEntry(r)).map(r => cleanPlace({ ...r.data, id: r.id })).filter(Boolean);
     renderMap(); renderPanel();
     return true;
   } catch (e) {
@@ -2408,6 +2444,7 @@ function moveSplit(list) {
 const openSpend = () => { if (guardEdit(openSpend)) return; draft = null; setMode('browse'); view = { kind: 'spend', edit: null }; navMap(); renderPanel(); setSheet('full'); };
 document.querySelector('.panel').addEventListener('submit', e => {
   if (e.target.matches('[data-xform]')) { e.preventDefault(); if (view.kind === 'spend') spend.onSubmit(e.target, spendCtx()); }
+  if (e.target.matches('[data-tform]')) { e.preventDefault(); tt.onSubmit(e.target, ttCtx()); return; }
   if (e.target.matches('[data-bform], [data-bsetup]')) { e.preventDefault(); if (view.kind === 'bills') bills.onSubmit(e.target, billsCtx()); }
   if (e.target.matches('[data-eform]')) { e.preventDefault(); if (view.kind === 'essentials') ess.onSubmit(e.target, essCtx()); }
 });
@@ -2417,10 +2454,11 @@ $('#layersBtn').addEventListener('click', openLayersMenu);
 $('#menuBtn').addEventListener('click', openMainMenu);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'browse') setMode('browse'); });
 
-addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.askwrap')) $('#panel > .qsheet-wrap [data-xcancel], #panel > .qsheet-wrap [data-bcancel]')?.click(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.askwrap')) $('#panel > .qsheet-wrap [data-xcancel], #panel > .qsheet-wrap [data-bcancel], #panel > .qsheet-wrap [data-tcancel]')?.click(); });
 document.querySelector('.panel').addEventListener('click', e => {
-  if (e.target.matches?.('.qsheet-wrap')) { e.target.querySelector('[data-xcancel], [data-bcancel]')?.click(); return; }
+  if (e.target.matches?.('.qsheet-wrap')) { e.target.querySelector('[data-xcancel], [data-bcancel], [data-tcancel]')?.click(); return; }
   const t = e.target;
+  if (view.kind === 'list' && listMode === 'time' && tt.onClick(t, ttCtx())) return;
   if (view.kind === 'spend' && spend.onClick(t, spendCtx())) return;
   const mny = t.closest('[data-money]');
   if (mny) { if (mny.dataset.money !== view.kind) (mny.dataset.money === 'spend' ? openSpend : openBills)(); return; }
@@ -2566,19 +2604,19 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
     setInterval(() => { if (document.visibilityState === 'visible') loadViewOnly(); }, 60000);
     return;
   }
-  load(); loadTrip(); spend.load(); ess.load(); bills.load(); spend.setShares(bills.myShares);
+  load(); loadTrip(); spend.load(); ess.load(); bills.load(); tt.load(); spend.setShares(bills.myShares);
   await seedOnFirstVisit();
   { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
   renderMap(); renderPanel();
   if (places.length) fitAll();
   sync.startSync({
-    getPlaces: () => (trip.updatedAt ? [...places, { ...trip, id: META_ID, name: 'trip settings' }] : places),
+    getPlaces: () => [...places, ...tt.rows(), ...(trip.updatedAt ? [{ ...trip, id: META_ID, name: 'trip settings' }] : [])],
     applyRemote,
     onStatus: renderStatus,
     onJoined: () => { view = { kind: 'sync' }; draft = null; renderPanel(); toast('This device is now synced with your trip'); },
   });
   renderStatus(sync.getStatus());
-  ess.startSync({ onChange: () => { if (view.kind === 'essentials' && !view.edit) renderPanel(); } });
+  ess.startSync({ onChange: () => { if ((view.kind === 'essentials' && !view.edit) || (view.kind === 'list' && listMode === 'time' && !view.tt)) renderPanel(); } });
   // Shared bills: a remote change refreshes whichever money panel is open.
   bills.startSync({ onChange: local => {
     if (view.kind === 'bills' && !local) bills.keepForm(renderPanel);

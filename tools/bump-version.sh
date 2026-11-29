@@ -8,6 +8,6 @@ sed -E -i '' \
   -e "s#(href=\"css/style\.css)(\?v=[0-9]+)?\"#\1?v=$V\"#" \
   -e "s#(src=\"js/app\.js)(\?v=[0-9]+)?\"#\1?v=$V\"#" index.html
 for f in js/app.js js/sync.js js/expenses.js js/essentials.js js/bills.js; do
-  sed -E -i '' -e "s#from '\./(data|mapstyle|sync|config|expenses|essentials|routing|bills)\.js(\?v=[0-9]+)?'#from './\1.js?v=$V'#g" "$f"
+  sed -E -i '' -e "s#from '\./(data|mapstyle|sync|config|expenses|essentials|routing|bills|timetable)\.js(\?v=[0-9]+)?'#from './\1.js?v=$V'#g" "$f"
 done
 echo "Version stamped: $V"
