@@ -715,8 +715,6 @@ button{cursor:pointer}
 .bsettle .xdot{background:var(--paper-2)}
 .bills .l small.opt{font-weight:400;text-transform:none;letter-spacing:0}
 .xnodel{visibility:hidden}
-.xadd .xsplit{display:none;margin-left:29px}
-.xadd:has(#x-plan:checked) .xsplit{display:flex}
 .xadd .fine .linkbtn{font-size:15px}
 .bills .xtotal b i{font-family:var(--f-hand);font-style:normal;font-weight:400;font-size:.62em;margin-right:3px;vertical-align:.12em}
 

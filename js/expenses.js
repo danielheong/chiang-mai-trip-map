@@ -5,7 +5,7 @@
 // Entries are encrypted on the device (AES-GCM, key derived from the code) before upload,
 // and stored under a namespace also derived from the code, so the server holds only
 // scrambled text and never sees the code. Same trip_get/trip_put functions as the pins.
-import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202611291341';
+import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202611291600';
 
 const KEY = 'cm-trip-map-expenses';
 const SET_KEY = 'cm-trip-map-expenses-set';
@@ -20,7 +20,7 @@ export const XCATS = {
   food: { label: 'Food', c: 'eat' },
   drinks: { label: 'Cafés & drinks', c: 'cafe' },
   transport: { label: 'Getting around', c: 'other' },
-  stay: { label: 'Stay', c: 'stay' },
+  stay: { label: 'Accommodation', c: 'stay' },
   fun: { label: 'Sights & activities', c: 'see' },
   shop: { label: 'Shopping', c: 'shop' },
   flights: { label: 'Flights', c: 'night' },
@@ -104,7 +104,7 @@ const rowHTML = (x, view) => x.bill ? billRowHTML(x) : `
 
 export function render(head, body, view) {
   const editing = view.edit ? items.find(x => x.id === view.edit) : null;
-  const fromBills = billRows(), oldSplit = items.filter(x => x.shared && !x.plan);
+  const fromBills = billRows();
   const spentItems = [...items.filter(x => !x.plan), ...fromBills], planItems = items.filter(x => x.plan);
   const spent = sum(spentItems);
   const hasTHB = items.some(x => x.cur === 'THB') || fromBills.some(x => x.cur === 'THB');
@@ -130,9 +130,6 @@ export function render(head, body, view) {
       <small>${spentItems.length ? `${spentItems.length} ${spentItems.length === 1 ? 'entry' : 'entries'}${fromBills.length ? `, ${rm(sum(fromBills))} from shared bills` : ''}` : 'Nothing spent yet'}${!budget && planItems.length ? ` · planned total ${rm(projected)}` : ''}${hasTHB ? ` · baht at ${num(rate, 2)} per RM` : ''}</small></div>
     ${cats.length > 1 || planItems.length ? `<div class="xcats">${cats.map(c => `<div class="xcat"><span>${XCATS[c.k].label}</span><i>${c.plan ? `<u style="width:${(c.plan / top * 100).toFixed(1)}%"></u>` : ''}<b style="width:${c.spent ? Math.max(3, c.spent / top * 100).toFixed(1) : 0}%;background:var(--c-${XCATS[c.k].c})"></b></i><em>${rm(c.spent)}${c.plan ? `<small> / ${num(c.plan, 0)} planned</small>` : ''}</em></div>`).join('')}</div>` : ''}
 
-    ${oldSplit.length ? `<div class="tnote"><b>${oldSplit.length} ${oldSplit.length === 1 ? 'entry is' : 'entries are'} marked “split in two”</b>
-      <p>Bills you split now live in Shared bills, which works out who owes who. Move ${oldSplit.length === 1 ? 'it' : 'them'} there as paid by you, split evenly. Your half still counts here.</p>
-      <div class="row"><button type="button" class="btn" data-xmove>Move to Shared bills</button></div></div>` : ''}
 
     ${dates.map(d => {
       const rows = spentItems.filter(x => x.date === d).sort((a, b) => b.createdAt - a.createdAt);
@@ -162,9 +159,9 @@ function sheetHTML(f, editing) {
     <input class="xin" id="x-what" type="text" placeholder="What was it? (optional)" value="${esc(f.what)}" maxlength="80" aria-label="What was it">
     <label class="qdate"><span>Date</span><input class="xin" id="x-date" type="date" value="${esc(f.date)}"></label>
     <label class="xchk"><input type="checkbox" id="x-plan"${f.plan ? ' checked' : ''}><span>Planned, not spent yet <small>an estimate for the budget</small></span></label>
-    <label class="xchk xsplit"><input type="checkbox" id="x-shared"${f.shared && f.plan ? ' checked' : ''}><span>We’ll split this <small>type the full estimate, half counts as yours</small></span></label>
+    <label class="xchk xsplit"><input type="checkbox" id="x-shared"${f.shared ? ' checked' : ''}><span>Split in two <small>type the full amount, half counts as yours</small></span></label>
     <div class="row qbtns"><button type="button" class="btn ghost" data-xcancel>Cancel</button><button type="submit" class="btn primary">${editing ? 'Save changes' : 'Add'}</button></div>
-    ${editing ? '' : '<p class="fine">Paid for something you’re splitting? <button type="button" class="linkbtn sm" data-xbills>Add it in Shared bills</button> and your part shows up here.</p>'}
+    ${editing ? '' : '<p class="fine">Want to track who owes who? <button type="button" class="linkbtn sm" data-xbills>Add it in Shared bills</button> instead, and your part shows up here.</p>'}
   </form></div>`;
 }
 // What this device's person spent on one day, for the end-of-day recap ('' when nothing).
@@ -182,7 +179,7 @@ export function onSubmit(form, ctx) {
   if (!isFinite(amount) || amount <= 0) { ctx.toast('Type an amount first'); $('#x-amount').focus(); return true; }
   const prev = ctx.view.edit ? items.find(x => x.id === ctx.view.edit) : null;
   const pick = n => form.querySelector(`[name="${n}"]:checked`)?.value;
-  const x = clean({ id: prev?.id, createdAt: prev?.createdAt, amount, cur: pick('x-cur') || lastCur, what: $('#x-what').value, cat: pick('x-cat') || 'misc', date: $('#x-date').value, shared: $('#x-plan').checked ? $('#x-shared').checked : !!(prev && prev.shared && !prev.plan), plan: $('#x-plan').checked, updatedAt: Date.now() });
+  const x = clean({ id: prev?.id, createdAt: prev?.createdAt, amount, cur: pick('x-cur') || lastCur, what: $('#x-what').value, cat: pick('x-cat') || 'misc', date: $('#x-date').value, shared: $('#x-shared').checked, plan: $('#x-plan').checked, updatedAt: Date.now() });
   if (!x) return true;
   items = prev ? items.map(y => (y.id === prev.id ? x : y)) : [...items, x];
   lastCur = x.cur;
