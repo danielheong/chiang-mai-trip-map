@@ -2,15 +2,15 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291209';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291209';
-import * as sync from './sync.js?v=202611291209';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291209';
-import * as spend from './expenses.js?v=202611291209';
-import * as ess from './essentials.js?v=202611291209';
-import * as bills from './bills.js?v=202611291209';
-import * as tt from './timetable.js?v=202611291209';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291209';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291232';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291232';
+import * as sync from './sync.js?v=202611291232';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291232';
+import * as spend from './expenses.js?v=202611291232';
+import * as ess from './essentials.js?v=202611291232';
+import * as bills from './bills.js?v=202611291232';
+import * as tt from './timetable.js?v=202611291232';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291232';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -2605,6 +2605,10 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
     return;
   }
   load(); loadTrip(); spend.load(); ess.load(); bills.load(); tt.load(); spend.setShares(bills.myShares);
+  // Pins gained time/end (29 Nov 2026). A device that ran an older version kept copies without them, which look
+  // up to date. Forgetting what the server has makes the next sync take the server's copy on equal timestamps
+  // (syncRows treats a row it hasn't seen as the server's); local edits that are newer still go up.
+  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 2) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '2'); } } catch {}
   await seedOnFirstVisit();
   { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
   renderMap(); renderPanel();

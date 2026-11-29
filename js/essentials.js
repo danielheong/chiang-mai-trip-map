@@ -5,10 +5,16 @@
 // the trip code and stored under a separate, derived namespace. So every device with the trip
 // code gets it, the server can't read it, and view-only links (which read the pin rows of the
 // real trip code) never include it.
-import { rpc, isConfigured, getCode, onSyncTick } from './sync.js?v=202611291209';
+import { rpc, isConfigured, getCode, onSyncTick } from './sync.js?v=202611291232';
 
 const KEY = 'cm-trip-map-essentials';
 const ROW = '__ess';
+// Bumped when fields are added. An older app version drops fields it doesn't know when it pulls the synced
+// copy, and afterwards the copy looks up to date, so the full one would never come back. A device below this
+// schema takes the server's copy once even when the timestamps are equal. (2 = flight and check-in times, 29 Nov 2026.)
+const SCHEMA_KEY = 'cm-trip-map-essentials-schema', SCHEMA = 2;
+const stale = () => { try { return +(localStorage.getItem(SCHEMA_KEY) || 0) < SCHEMA; } catch { return false; } };
+const fresh = () => { try { localStorage.setItem(SCHEMA_KEY, String(SCHEMA)); } catch {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -32,7 +38,7 @@ export function load() { try { data = clean(JSON.parse(localStorage.getItem(KEY)
 function save(next) {
   data = clean({ ...next, updatedAt: Date.now() });
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
-  schedule();
+  fresh(); schedule();
 }
 // Flights and the stay as timetable items ({ key, date, time, what, sub }); only the ones with a date.
 export function timeline() {
@@ -180,17 +186,19 @@ export async function syncNow() {
     const { ns, key } = await keysFor(code);
     const rows = await rpc('trip_get', { p_trip: ns });
     const row = (Array.isArray(rows) ? rows : []).find(r => r.id === ROW && !r.deleted && r.data?.ct);
-    if (row && row.updated_at > data.updatedAt) {
+    const behind = () => row && (row.updated_at > data.updatedAt || (row.updated_at === data.updatedAt && stale()));
+    if (behind()) {
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(row.data.iv) }, key, unb64(row.data.ct));
-      if (row.updated_at <= data.updatedAt) return;   // edited on this device while decrypting: keep that
+      if (!behind()) return;   // edited on this device while decrypting: keep that
       data = clean({ ...JSON.parse(new TextDecoder().decode(plain)), updatedAt: row.updated_at });
       try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
-      hooks?.onChange?.();
+      fresh(); hooks?.onChange?.();
     } else if (data.updatedAt > (row?.updated_at || 0)) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(data))));
       await rpc('trip_put', { p_trip: ns, p_rows: [{ id: ROW, data: { v: 1, iv: b64(iv), ct: b64(ct) }, deleted: false, updated_at: data.updatedAt }] });
-    }
+      fresh();
+    } else fresh();   // same as the server (or nothing there): up to date
   } catch { /* offline or not set up: the local copy is still there */ } finally { busy = false; if (again) { again = false; schedule(); } }
 }
 function schedule() { clearTimeout(timer); timer = setTimeout(syncNow, 900); }

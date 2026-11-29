@@ -99,7 +99,7 @@ function dayHTML(d, ctx) {
   const anytime = loose.length ? `<div class="ttany"><span class="eyebrow">Any time${loose.some(x => x.k === 'stop') && !ro ? ' · tap a place to give it a time' : ''}</span>${loose.map(it => rowHTML(it, ctx)).join('')}</div>` : '';
   return `<section class="ttday${dd.today ? ' today' : ''}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}">
     <div class="dayhead"><span class="dnum">Day ${d}</span>${dd.text ? `<span class="ddate">${esc(dd.text)}${dd.today ? ' · <b>Today</b>' : ''}</span>` : ''}
-      <span class="dcount">${timed.length ? `${timed[0].time}–${timed[timed.length - 1].end || timed[timed.length - 1].time}` : ''}</span></div>
+      <span class="dcount">${timed.length ? [...new Set([timed[0].time, timed[timed.length - 1].end || timed[timed.length - 1].time])].join('–') : ''}</span></div>
     ${title ? `<div class="dtitle ro">${esc(title)}</div>` : ''}
     ${rows ? `<div class="ttlist">${rows}</div>` : `<p class="lnote ttempty">${loose.length ? 'Nothing on the clock yet.' : 'Nothing planned yet.'}</p>`}
     ${anytime}
