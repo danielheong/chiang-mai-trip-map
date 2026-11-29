@@ -2,16 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291329';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291329';
-import * as sync from './sync.js?v=202611291329';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291329';
-import * as spend from './expenses.js?v=202611291329';
-import * as ess from './essentials.js?v=202611291329';
-import * as bills from './bills.js?v=202611291329';
-import * as tt from './timetable.js?v=202611291329';
-import * as photos from './photos.js?v=202611291329';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291329';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291332';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291332';
+import * as sync from './sync.js?v=202611291332';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291332';
+import * as spend from './expenses.js?v=202611291332';
+import * as ess from './essentials.js?v=202611291332';
+import * as bills from './bills.js?v=202611291332';
+import * as tt from './timetable.js?v=202611291332';
+import * as photos from './photos.js?v=202611291332';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291332';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -105,11 +105,12 @@ let tagFilter = new Set();      // lower-cased tags; empty = show all
 let listMode = 'type';          // today | type | near | days | time (timetable)
 let filtersOpen = false;
 let hideVisited = false;
+let favOnly = false;            // Filter → Must-go only
 let dayFocus = null;            // a day number to show only that day's stops (and its route)
 let me = null;                  // { lat, lng, acc } from the phone's location
 let showIdeas = false;   // built-in suggestions are opt-in (Ideas button), to keep the map calm
 const hasTagMatch = p => !tagFilter.size || (p.tags || []).some(t => tagFilter.has(t.toLowerCase()));
-const visible = p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (dayFocus == null || p.day === dayFocus);
+const visible = p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (!favOnly || p.fav) && (dayFocus == null || p.day === dayFocus);
 let bounceId = null;
 let fxPin = null;      // { id, kind: 'visit' | 'fav' }: a one-off flourish on that pin at the next map render
 
@@ -692,7 +693,7 @@ function renderPanelInner() {
   if (view.kind === 'list') {
     const n = places.length;
     const nv = places.filter(p => p.visited).length;
-    const fcount = (filters.size < CAT_KEYS.length ? 1 : 0) + tagFilter.size + (hideVisited ? 1 : 0);
+    const fcount = (filters.size < CAT_KEYS.length ? 1 : 0) + tagFilter.size + (hideVisited ? 1 : 0) + (favOnly ? 1 : 0);
     const ti = todayInfo();
     const sub = listMode === 'today' && ti.state === 'on' ? `Day ${ti.day}${dayDate(ti.day).text ? ' · ' + esc(dayDate(ti.day).text) : ''}`
       : n ? `${n} ${n === 1 ? 'place' : 'places'}${nv ? ` · ${nv} visited` : ''}` : '';
@@ -703,6 +704,7 @@ function renderPanelInner() {
       ${n && filtersOpen && listMode !== 'time' ? `<div class="fdrawer">
         <div class="frow"><span class="flabel">Type</span><div class="filters" role="group" aria-label="Show types">${CAT_KEYS.map(c => `<button type="button" class="fchip" data-f="${c}" aria-pressed="${filters.has(c)}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</button>`).join('')}</div></div>
         ${allTags().length ? `<div class="frow"><span class="flabel">Tags</span><div class="filters" role="group" aria-label="Filter by tag">${allTags().map(t => `<button type="button" class="tchip" data-tf="${esc(t)}" aria-pressed="${tagFilter.has(t.toLowerCase())}">#${esc(t)}</button>`).join('')}</div></div>` : ''}
+        <div class="frow"><span class="flabel">Must-go</span><div class="filters"><button type="button" class="tchip" data-favonly aria-pressed="${favOnly}">♥ Must-go only</button></div></div>
         <div class="frow"><span class="flabel">Visited</span><div class="filters"><button type="button" class="tchip" data-hidevisited aria-pressed="${hideVisited}">Hide visited places</button>${fcount ? '<button type="button" class="tclear" data-fclear>Clear all filters</button>' : ''}</div></div>
       </div>` : ''}`;
     if (!n) {
@@ -1507,8 +1509,8 @@ function itemHTML(p, dist, extra = '') {
     <span class="km">${dist ? `<span>${dist}</span>` : ''}${p.day && listMode !== 'days' && listMode !== 'today' ? `<span class="tk" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}</span>` : ''}${p.visited ? '<span class="stampv" aria-label="Visited">Visited</span>' : ''}${p.exact ? '' : '<span class="approx" title="Approximate spot. Open it and paste exact coordinates.">≈ approx</span>'}</span></button>${extra}<button type="button" class="more" data-more="${esc(p.id)}" aria-label="More actions for ${esc(p.name)}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>`;
 }
 function listBody() {
-  const shown = places.filter(p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited));
-  if (!shown.length) return `<div class="empty"><p>${hideVisited && places.some(p => p.visited) ? 'Everything here is visited. Tap “Show visited” to see them.' : tagFilter.size ? 'No pins match these tags and categories.' : 'All categories are hidden. Turn some back on above.'}</p></div>`;
+  const shown = places.filter(p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (!favOnly || p.fav));
+  if (!shown.length) return `<div class="empty"><p>${hideVisited && places.some(p => p.visited) ? 'Everything here is visited. Tap “Show visited” to see them.' : favOnly && !places.some(p => p.fav) ? 'No must-go places yet. Tap the heart on a place to make it one.' : favOnly ? 'No must-go places match the other filters.' : tagFilter.size ? 'No pins match these tags and categories.' : 'All categories are hidden. Turn some back on above.'}</p></div>`;
   const byVisit = (a, b) => (a.visited - b.visited);
   if (listMode === 'near') {
     if (!me) return `<div class="empty"><p>Turn on your location to see what’s closest.</p><p><button type="button" class="btn primary" data-locate>Find me</button></p><p class="fine">Your location stays on this device.</p></div>`;
@@ -2582,7 +2584,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   }
   if (t.closest('[data-sortskip]') && view.kind === 'sort') { sortAdvance(false); return; }
   if (t.closest('[data-filtertoggle]')) { filtersOpen = !filtersOpen; renderPanel(); return; }
-  if (t.closest('[data-fclear]')) { filters = new Set(CAT_KEYS); tagFilter.clear(); hideVisited = false; renderMap(); renderPanel(); return; }
+  if (t.closest('[data-fclear]')) { filters = new Set(CAT_KEYS); tagFilter.clear(); hideVisited = false; favOnly = false; renderMap(); renderPanel(); return; }
   if (t.closest('[data-addfirst]')) { openAddMenu(); return; }
   if (t.closest('[data-addday]')) { addDay(); return; }
   const dadd = t.closest('[data-dayadd]'); if (dadd) { openDayPick(+dadd.dataset.dayadd); return; }
@@ -2597,6 +2599,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (t.closest('[data-back-days]')) { if (view.kind === 'daypick') leaveDayPick(view.day); else { view = { kind: 'list' }; if (listMode !== 'today') listMode = 'days'; renderMap(); renderPanel(); } return; }
   if (t.closest('[data-dpsave]')) { saveDayPick(); return; }
   if (t.closest('[data-hidevisited]')) { hideVisited = !hideVisited; renderMap(); renderPanel(); return; }
+  if (t.closest('[data-favonly]')) { favOnly = !favOnly; renderMap(); renderPanel(); return; }
   if (t.closest('[data-locate]')) { startLocate(); return; }
   const sd = t.closest('[data-seeday]');
   if (sd) { applyListMode('days'); dayFocus = +sd.dataset.seeday; navMap(); renderPanel(); return; }
