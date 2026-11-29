@@ -2,16 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291254';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291254';
-import * as sync from './sync.js?v=202611291254';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291254';
-import * as spend from './expenses.js?v=202611291254';
-import * as ess from './essentials.js?v=202611291254';
-import * as bills from './bills.js?v=202611291254';
-import * as tt from './timetable.js?v=202611291254';
-import * as photos from './photos.js?v=202611291254';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291254';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291311';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291311';
+import * as sync from './sync.js?v=202611291311';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291311';
+import * as spend from './expenses.js?v=202611291311';
+import * as ess from './essentials.js?v=202611291311';
+import * as bills from './bills.js?v=202611291311';
+import * as tt from './timetable.js?v=202611291311';
+import * as photos from './photos.js?v=202611291311';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291311';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -748,7 +748,7 @@ function renderPanelInner() {
       ${p.note ? `<div><span class="eyebrow">Notes</span><p class="dnote">${esc(p.note)}</p></div>` : ''}
       ${p.hours?.open && p.hours?.close ? `<div><span class="eyebrow">Hours</span><p class="plain">${p.hours.open}–${p.hours.close}${p.hours.closed.length ? ` · closed ${p.hours.closed.map(x => DAYNAMES[x]).join(', ')}` : ''}</p></div>` : ''}
       ${p.tags?.length ? `<div><span class="eyebrow">Tags</span><div class="tgs">${tagChips(p.tags)}</div></div>` : ''}
-      <div class="cardfoot"><button type="button" class="linkbtn" data-edit="${esc(p.id)}">Edit details</button>${viewOnly || p.photoAt ? '' : `<label class="linkbtn phadd">Add a photo<input type="file" accept="image/*" data-phadd="${esc(p.id)}" hidden></label>`}
+      <div class="cardfoot"><button type="button" class="linkbtn" data-edit="${esc(p.id)}">Edit details</button>${viewOnly || p.photoAt ? '' : `<button type="button" class="linkbtn" data-phmenu="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false">Add a photo</button><input type="file" accept="image/*" data-phadd="${esc(p.id)}" hidden>`}
         <span class="fine">${p.exact ? 'Exact spot' : 'Approximate spot'}</span></div></div>`;
     return;
   }
@@ -839,7 +839,10 @@ function renderPanelInner() {
     box.classList.remove('busy'); box.innerHTML = photoBoxHTML(draft);
   };
   f.addEventListener('change', e => { if (e.target.id === 'f-photo' && e.target.files[0]) takePhoto(e.target.files[0]); });
-  f.addEventListener('click', e => { if (e.target.closest('[data-phremove]')) { draft._photo = ''; $('#photoBox').innerHTML = photoBoxHTML(draft); } });
+  f.addEventListener('click', e => {
+    if (e.target.closest('[data-phremove]')) { draft._photo = ''; $('#photoBox').innerHTML = photoBoxHTML(draft); }
+    const pm = e.target.closest('[data-phmenu]'); if (pm) openPhotoMenu(pm, $('#f-photo'), takePhoto);
+  });
   f.addEventListener('paste', e => { const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/')); if (it) { e.preventDefault(); takePhoto(it.getAsFile()); } });
   $('#f-loc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyLoc(); } });
   f.addEventListener('submit', e => {
@@ -2030,13 +2033,43 @@ function keepVisible(ll) {
 map.on('dragstart', () => { if (isMobile() && panelEl.dataset.sheet === 'full') setSheet('half'); });
 
 /* ---------- flows ---------- */
+// The picture on the clipboard (Paste buttons). Safari asks with a small "Paste" bubble first.
+// Returns a Blob, or null after explaining what went wrong.
+async function clipboardImage() {
+  if (!navigator.clipboard?.read) { toast(isMobile() ? 'This browser can’t paste pictures. Use Add a photo instead.' : 'Press ⌘V / Ctrl+V in the form to paste, or use Add a photo.'); return null; }
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find(t => t.startsWith('image/'));
+      if (type) return await item.getType(type);
+    }
+    toast('There’s no picture on the clipboard. Copy one first.');
+  } catch (e) {
+    toast(e?.name === 'NotAllowedError' ? 'Pasting was blocked. Allow it when the browser asks, or use Add a photo.' : 'There’s no picture on the clipboard. Copy one first.');
+  }
+  return null;
+}
+// "Add a photo" opens a small menu: paste what's on the clipboard, or pick from the photo library. (Safari only
+// opens the picker straight from a tap and asks before every clipboard read, so one button can't do both silently.)
+function openPhotoMenu(btn, input, onPick) {
+  openPop(btn, pi('paste', '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 5V3.8h5V5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>', 'Paste copied picture', 'A screenshot or a picture you copied')
+    + pi('choose', '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="m5 17 5-5 3.5 3.5L16 13l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>', 'Choose from photos', isMobile() ? 'Photo library or camera' : 'A picture file'),
+    act => { if (act === 'paste') clipboardImage().then(b => { if (b) onPick(b); }); else input?.click(); });
+}
+// Straight onto a saved place (place card's Add / Paste a photo).
+function photoToPlace(id, blob) {
+  photos.shrink(blob).then(d => {
+    const at = photos.put(id, d);
+    if (!at) { toast('This phone’s storage for the app is full, so the photo wasn’t saved.'); return; }
+    updatePlace(id, { photoAt: at }); renderMap(); renderPanel(); toast('Photo added');
+  }).catch(() => toast('That picture couldn’t be read. Try another one.'));
+}
 // The edit form's photo spot. draft._photo: undefined = unchanged, '' = removed, a data URL = newly picked.
 function photoBoxHTML(p) {
   const src = p._photo !== undefined ? p._photo : photos.url(p.id, p.photoAt);
   return `${src ? `<img class="phprev" src="${src}" alt="">` : `<span class="phempty" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.5h3l1.6-2.2h6.8L17 8.5h3v10H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.3" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`}
     <div class="phtx"><span class="l">Photo <small class="opt">so you know it when you see it</small></span>
-      <div class="row"><label class="btn ghost phpick">${src ? 'Change' : 'Add a photo'}<input type="file" accept="image/*" id="f-photo" hidden></label>${src ? '<button type="button" class="linkbtn sm" data-phremove>Remove</button>' : ''}</div>
-      <small class="fine">A screenshot from Google Maps works well${isMobile() ? '' : '. You can also paste a copied picture here'}.</small></div>`;
+      <div class="row"><button type="button" class="btn ghost phpick" data-phmenu aria-haspopup="menu" aria-expanded="false">${src ? 'Change' : 'Add a photo'}</button><input type="file" accept="image/*" id="f-photo" hidden>${src ? '<button type="button" class="linkbtn sm" data-phremove>Remove</button>' : ''}</div>
+      <small class="fine">Paste a picture or screenshot you copied, or choose one from your photos${isMobile() ? '' : ' (⌘V / Ctrl+V works here too)'}.</small></div>`;
 }
 // Tap the photo on a place card: show it big over everything; tap or Escape closes.
 function showPhoto(p) {
@@ -2542,6 +2575,8 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (t.closest('[data-addday]')) { addDay(); return; }
   const dadd = t.closest('[data-dayadd]'); if (dadd) { openDayPick(+dadd.dataset.dayadd); return; }
   const dt = t.closest('[data-daytitle]'); if (dt) { editDayTitle(dt); return; }
+  const phm = t.closest('[data-phmenu]');
+  if (phm && view.kind === 'detail') { const id = phm.dataset.phmenu; openPhotoMenu(phm, $(`[data-phadd="${CSS.escape(id)}"]`), b => photoToPlace(id, b)); return; }
   const phv = t.closest('[data-phview]'); if (phv) { const p = places.find(x => x.id === phv.dataset.phview); if (p) showPhoto(p); return; }
   const dd = t.closest('[data-delday]');
   if (dd) { const d = +dd.dataset.delday, box = $('#dayact-' + d); box.innerHTML = `<span class="fine">Remove Day ${d}? Its places go back to “Not planned”.</span><button type="button" class="btn danger" data-deldayyes="${d}">Remove</button><button type="button" class="btn ghost" data-deldayno>Keep</button>`; return; }
@@ -2621,15 +2656,7 @@ document.querySelector('.panel').addEventListener('change', e => {
   if (view.kind === 'spend') { spend.onChange(e.target, spendCtx()); return; }
   if (view.kind === 'bills') { bills.onChange(e.target, billsCtx()); return; }
   const pha = e.target.closest?.('[data-phadd]');
-  if (pha && pha.files[0]) {
-    const id = pha.dataset.phadd;
-    photos.shrink(pha.files[0]).then(d => {
-      const at = photos.put(id, d);
-      if (!at) { toast('This phone’s storage for the app is full, so the photo wasn’t saved.'); return; }
-      updatePlace(id, { photoAt: at }); renderMap(); renderPanel(); toast('Photo added');
-    }).catch(() => toast('That picture couldn’t be read. Try another one.'));
-    return;
-  }
+  if (pha && pha.files[0]) { photoToPlace(pha.dataset.phadd, pha.files[0]); return; }
   if (e.target.id === 'trip-start') { saveTrip({ start: e.target.value }); if (listMode === 'today') applyListMode('today'); renderMap(); renderPanel(); return; }
   const dpk = e.target.closest?.('[data-dp]');
   if (dpk && view.kind === 'daypick') { const pb = $('#pbody'), top = pb.scrollTop; dpk.checked ? view.picks.add(dpk.dataset.dp) : view.picks.delete(dpk.dataset.dp); renderPanel(); pb.scrollTop = top; return; }
