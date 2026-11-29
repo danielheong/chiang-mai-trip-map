@@ -2,16 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291332';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291332';
-import * as sync from './sync.js?v=202611291332';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291332';
-import * as spend from './expenses.js?v=202611291332';
-import * as ess from './essentials.js?v=202611291332';
-import * as bills from './bills.js?v=202611291332';
-import * as tt from './timetable.js?v=202611291332';
-import * as photos from './photos.js?v=202611291332';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291332';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291336';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291336';
+import * as sync from './sync.js?v=202611291336';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291336';
+import * as spend from './expenses.js?v=202611291336';
+import * as ess from './essentials.js?v=202611291336';
+import * as bills from './bills.js?v=202611291336';
+import * as tt from './timetable.js?v=202611291336';
+import * as photos from './photos.js?v=202611291336';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291336';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -1387,6 +1387,7 @@ const essCtx = () => ({ view, toast, copyText, rerender: renderPanel, stay: stay
 const isoOfDay = d => { const t = new Date(trip.start + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + d - 1); return t.toISOString().slice(0, 10); };
 const ttCtx = () => ({
   view, toast, rerender: renderPanel, viewOnly, n: tripDays(), dayFocus, hasStart: !!trip.start,
+  stay: stayOf(), stayName: (!viewOnly && ess.summary().stayName) || stayOf()?.name || 'the hotel',
   columns: !isMobile() && !dayFocus, stopsOf, dayDate, dayTitle, dayColor, dayInk, dotFor, legText,
   route: all => routeFor(all, onRouteReady), place: id => places.find(p => p.id === id),
   weekday: d => (trip.start ? new Date(isoOfDay(d) + 'T12:00:00Z').getUTCDay() : null),

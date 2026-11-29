@@ -8,7 +8,8 @@ const KEY = 'cm-trip-map-timetable';
 export const PREFIX = '__e';
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-export const TYPES = { move: 'Getting there', eat: 'Food', do: 'Activity', rest: 'Rest', other: 'Other' };
+// 'home' = back at the hotel: an entry, not the stay pin, so it can go on any day as often as you like.
+export const TYPES = { home: 'Hotel', move: 'Getting there', eat: 'Food', do: 'Activity', rest: 'Rest', other: 'Other' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const mins = t => +t.slice(0, 2) * 60 + +t.slice(3);
@@ -70,7 +71,7 @@ function cardHTML(it, ctx) {
   }
   if (it.k === 'entry') {
     const e = it.e;
-    return `<button type="button" class="ttcard entry t-${e.type}" ${ro ? 'disabled' : `data-ttent="${esc(e.id)}"`}><span class="tttx"><span class="tttype">${esc(TYPES[e.type])}</span><b>${esc(e.what)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span></button>`;
+    return `<button type="button" class="ttcard entry t-${e.type}" ${ro ? 'disabled' : `data-ttent="${esc(e.id)}"`}>${e.type === 'home' && ctx.stay ? ctx.dotFor(ctx.stay) : ''}<span class="tttx"><span class="tttype">${esc(TYPES[e.type])}</span><b>${esc(e.what)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span></button>`;
   }
   const x = it.x;
   return `<button type="button" class="ttcard essi" data-ttess><span class="tttx"><span class="tttype">${x.key === 'arrive' || x.key === 'depart' ? 'Flight' : 'Stay'}</span><b>${esc(x.what)}</b><small>${[x.sub ? esc(x.sub) : '', x.time ? '' : 'add the time in Trip essentials'].filter(Boolean).join(' · ') || 'from Trip essentials'}</small></span></button>`;
@@ -103,7 +104,7 @@ function dayHTML(d, ctx) {
     ${title ? `<div class="dtitle ro">${esc(title)}</div>` : ''}
     ${rows ? `<div class="ttlist">${rows}</div>` : `<p class="lnote ttempty">${loose.length ? 'Nothing on the clock yet.' : 'Nothing planned yet.'}</p>`}
     ${anytime}
-    ${ro ? '' : `<div class="dayact"><button type="button" class="tchip" data-dayadd="${d}">+ Add places</button><button type="button" class="tchip" data-ttadd="${d}">+ Add something else</button></div>`}
+    ${ro ? '' : `<div class="dayact"><button type="button" class="tchip" data-dayadd="${d}">+ Add places</button><button type="button" class="tchip" data-tthome="${d}">+ Hotel</button><button type="button" class="tchip" data-ttadd="${d}">+ Add something else</button></div>`}
   </section>`;
 }
 
@@ -138,7 +139,7 @@ function sheetHTML(ctx) {
     </form></div>`;
   }
   const e = s.id ? entries.find(x => x.id === s.id) : null;
-  const f = e || { what: '', type: 'move', day: s.day || 1, time: '', end: '', note: '' };
+  const f = e || { what: s.home ? `Back to ${ctx.stayName}` : '', type: s.home ? 'home' : 'move', day: s.day || 1, time: '', end: '', note: '' };
   return `<div class="qsheet-wrap form spend"><form class="qsheet" data-tform novalidate role="dialog" aria-modal="true" aria-labelledby="t-sheet-t">
     <div class="qhead"><span class="qt" id="t-sheet-t">${e ? 'Edit timetable entry' : 'Add to the timetable'}</span><button type="button" class="qx" data-tcancel aria-label="Close">×</button></div>
     <input class="xin" id="t-what" type="text" maxlength="60" placeholder="What? (e.g. Grab to the hotel)" value="${esc(f.what)}" aria-label="What">
@@ -160,7 +161,8 @@ export function onSubmit(form, ctx) {
     ctx.setStopTime(s.id, HHMM.test(time) ? time : '', HHMM.test(time) && HHMM.test(end) ? end : '');
     return true;
   }
-  const what = q('#t-what').value.trim();
+  const pick0 = n => form.querySelector(`[name="${n}"]:checked`)?.value;
+  const what = q('#t-what').value.trim() || (pick0('t-type') === 'home' ? `Back to ${ctx.stayName}` : '');
   if (!what) { ctx.toast('Say what it is first'); q('#t-what').focus(); return true; }
   if (!HHMM.test(time)) { ctx.toast('Give it a start time'); q('#t-time').focus(); return true; }
   const pick = n => form.querySelector(`[name="${n}"]:checked`)?.value;
@@ -179,6 +181,8 @@ export function onSubmit(form, ctx) {
 export function onClick(t, ctx) {
   const add = t.closest('[data-ttadd]');
   if (add) { ctx.view.tt = { kind: 'entry', day: +add.dataset.ttadd }; ctx.rerender(); ctx.full(); setTimeout(() => document.querySelector('#t-what')?.focus(), 30); return true; }
+  const home = t.closest('[data-tthome]');
+  if (home) { ctx.view.tt = { kind: 'entry', day: +home.dataset.tthome, home: true }; ctx.rerender(); ctx.full(); setTimeout(() => document.querySelector('#t-time')?.focus(), 30); return true; }
   const st = t.closest('[data-ttstop]');
   if (st) { ctx.view.tt = { kind: 'stop', id: st.dataset.ttstop }; ctx.rerender(); ctx.full(); return true; }
   const en = t.closest('[data-ttent]');
