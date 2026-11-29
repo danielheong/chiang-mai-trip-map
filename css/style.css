@@ -1206,3 +1206,6 @@ html.ttwide .app{grid-template-columns:minmax(0,1fr) min(820px,64vw)}
 .phlight img{max-width:100%;max-height:78vh;border-radius:12px;object-fit:contain}
 .phlight span{color:#fff;font-family:var(--f-hand);font-size:20px}
 .improw .dptime{min-height:36px;padding:4px 6px;font-size:14px;width:8.4em}
+
+/* A place on more than one day: the place card's pills for its other visits (tap opens that visit). */
+.dpill.other{background:transparent;color:var(--ink);border:1.5px solid var(--dc);font:inherit;font-family:var(--f-body);font-size:12px;font-weight:700;padding:0 8px;cursor:pointer}

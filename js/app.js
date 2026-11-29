@@ -2,16 +2,16 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611291600';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611291600';
-import * as sync from './sync.js?v=202611291600';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611291600';
-import * as spend from './expenses.js?v=202611291600';
-import * as ess from './essentials.js?v=202611291600';
-import * as bills from './bills.js?v=202611291600';
-import * as tt from './timetable.js?v=202611291600';
-import * as photos from './photos.js?v=202611291600';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611291600';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611292028';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611292028';
+import * as sync from './sync.js?v=202611292028';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611292028';
+import * as spend from './expenses.js?v=202611292028';
+import * as ess from './essentials.js?v=202611292028';
+import * as bills from './bills.js?v=202611292028';
+import * as tt from './timetable.js?v=202611292028';
+import * as photos from './photos.js?v=202611292028';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611292028';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -29,7 +29,7 @@ const ICONS = { ...Object.fromEntries(Object.keys(CATS).map(c => [c, { label: CA
 const artOf = p => (p && p.icon && ICONS[p.icon] ? ICONS[p.icon].art : (CATS[p?.cat] || CATS.other).art);
 const svgArt = (art, cls = '') => `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${art}</g></svg>`;
 // The place's photo when it has one (round, where the painted icon goes), otherwise the painted icon.
-const dotFor = p => { const ph = p.id && p.photoAt ? photos.url(p.id, p.photoAt) : ''; return ph ? `<span class="dot ph"><img src="${ph}" alt="" decoding="async"></span>` : `<span class="dot" style="background:${col(p.cat)}">${svgArt(artOf(p))}</span>`; };
+const dotFor = p => { const ph = p.id && p.photoAt ? photos.url(p.copyOf || p.id, p.photoAt) : ''; return ph ? `<span class="dot ph"><img src="${ph}" alt="" decoding="async"></span>` : `<span class="dot" style="background:${col(p.cat)}">${svgArt(artOf(p))}</span>`; };
 const PRICE = ['', '฿', '฿฿', '฿฿฿', '฿฿฿฿'];
 const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // Open/closed in Chiang Mai time (UTC+7), from the hours you entered.
@@ -93,8 +93,8 @@ function saveTrip(patch) {
 }
 if (viewOnly) document.documentElement.classList.add('viewonly');
 tt.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
-photos.init({ wanted: () => places.map(p => ({ id: p.id, at: p.photoAt })), onChange: () => { renderPanel(); } });
-const syncPhotos = () => { if (!viewOnly) photos.syncNow(places.map(p => ({ id: p.id, at: p.photoAt }))); };
+photos.init({ wanted: () => roots().map(p => ({ id: p.id, at: p.photoAt })), onChange: () => { renderPanel(); } });
+const syncPhotos = () => { if (!viewOnly) photos.syncNow(roots().map(p => ({ id: p.id, at: p.photoAt }))); };
 const PLAN_MODES = ['today', 'days', 'time'];
 const isPlanMode = m => PLAN_MODES.includes(m);
 let mode = 'browse';            // browse | adding
@@ -110,7 +110,7 @@ let dayFocus = null;            // a day number to show only that day's stops (a
 let me = null;                  // { lat, lng, acc } from the phone's location
 let showIdeas = false;   // built-in suggestions are opt-in (Ideas button), to keep the map calm
 const hasTagMatch = p => !tagFilter.size || (p.tags || []).some(t => tagFilter.has(t.toLowerCase()));
-const visible = p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (!favOnly || p.fav) && (dayFocus == null || p.day === dayFocus);
+const visible = p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (!favOnly || p.fav) && (dayFocus == null ? !p.copyOf : p.day === dayFocus);
 let bounceId = null;
 let fxPin = null;      // { id, kind: 'visit' | 'fav' }: a one-off flourish on that pin at the next map render
 
@@ -161,8 +161,18 @@ function cleanPlace(p) {
     sorted: !!p.sorted,   // false = came in as "Other" and hasn't been given a type yet
     photoAt: Number.isSafeInteger(+p.photoAt) && +p.photoAt > 0 ? +p.photoAt : 0,   // when its photo last changed (js/photos.js)
     time: HHMM.test(p.time) ? p.time : '', end: HHMM.test(p.time) && HHMM.test(p.end) ? p.end : '',   // planned time on its day (Timetable)
+    copyOf: typeof p.copyOf === 'string' && p.copyOf && p.copyOf !== p.id ? p.copyOf : null,   // another visit of that place (see SHARED)
   };
 }
+/* A place on more than one day: each extra day is its own pin row ("visit") with copyOf = the first pin's id.
+   A visit keeps its own day, order, time and visited tick; everything in SHARED is kept the same across the
+   family (savePlace), and its photo is the first pin's. Visits stay out of the Places lists, search and the
+   all-days map (one pin per spot); a day's lists, route, Today and Timetable treat them as ordinary stops. */
+const SHARED = ['name', 'cat', 'note', 'fav', 'exact', 'lat', 'lng', 'tags', 'icon', 'hours', 'price', 'sorted', 'photoAt', 'ideaId'];
+const rootId = p => p.copyOf || p.id;
+const family = id => places.filter(x => rootId(x) === id);
+const visitDays = p => [...new Set(family(rootId(p)).map(x => x.day).filter(Boolean))].sort((a, b) => a - b);
+const roots = () => places.filter(p => !p.copyOf);
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 function cleanHours(h) {
   if (!h || typeof h !== 'object') return null;
@@ -182,19 +192,42 @@ function cleanTags(t) {
 const PRESET_TAGS = ['Booked', 'Want to try', 'Rainy day', 'Sunset', 'Cheap eats', 'Date night', 'With friends'];
 function allTags() {
   const seen = new Map();
-  for (const p of places) for (const t of p.tags || []) { const k = t.toLowerCase(); if (!seen.has(k)) seen.set(k, t); }
+  for (const p of roots()) for (const t of p.tags || []) { const k = t.toLowerCase(); if (!seen.has(k)) seen.set(k, t); }
   return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 function savePlace(p) {
   const clean = cleanPlace({ ...p, updatedAt: Date.now(), ...(p.day ? {} : { time: '', end: '' }) });   // a time only means something on a day
+  if (clean.copyOf && (!clean.day || !places.some(x => x.id === clean.copyOf))) {   // a visit taken off its day (or orphaned) just goes
+    if (places.some(x => x.id === clean.id)) deletePlace(clean.id);
+    return places.find(x => x.id === clean.copyOf) || clean;
+  }
+  // Moved onto a day where another visit of it already is: keep one (the first pin wins over a visit).
+  const twin = clean.day && family(rootId(clean)).find(x => x.id !== clean.id && x.day === clean.day);
+  if (twin && clean.copyOf) { if (places.some(x => x.id === clean.id)) deletePlace(clean.id); return twin; }
+  if (twin) deletePlace(twin.id);
   const i = places.findIndex(x => x.id === clean.id);
   if (i >= 0) places[i] = clean; else places.push(clean);
+  for (const x of family(rootId(clean))) {
+    if (x === clean || SHARED.every(k => JSON.stringify(x[k]) === JSON.stringify(clean[k]))) continue;
+    for (const k of SHARED) x[k] = clean[k];
+    x.updatedAt = clean.updatedAt;
+  }
   if (clean.day && clean.time) resortDay(clean.day);
   sync.forgetDeleted(clean.id);
   persist();
   return clean;
 }
-function deletePlace(id) { places = places.filter(p => p.id !== id); sync.markDeleted(id); persist(); }
+function deletePlace(id) {
+  const gone = places.filter(p => p.id === id || p.copyOf === id);
+  places = places.filter(p => !gone.includes(p)); for (const p of gone) sync.markDeleted(p.id); persist();
+}
+// Another visit of place `id` on day d (the place itself if it has no day yet).
+function addVisit(id, d) {
+  const r = places.find(x => x.id === rootId(places.find(y => y.id === id) || { id })); if (!r || !d) return null;
+  const on = family(r.id).find(x => x.day === d); if (on) return on;
+  if (!r.day) return savePlace({ ...r, day: d, order: nextOrder(d), time: '', end: '' });
+  return savePlace({ ...r, id: newId(), copyOf: r.id, day: d, order: nextOrder(d), time: '', end: '', visited: false, createdAt: Date.now() });
+}
 // Another device changed pins: take the merged list, keep any open edit untouched.
 function applyRemote(list) {
   const m = list.find(x => x.id === META_ID);
@@ -740,12 +773,12 @@ function renderPanelInner() {
     body.innerHTML = `<div class="idea card">
       <div class="hero">${dotFor(p)}<div><span class="tag">${CATS[p.cat].label}${p.price ? ' · ' + PRICE[p.price] : ''}${p.fav ? ' · <span class="heart">♥</span> must-go' : ''}</span>
       <h3>${esc(p.name)}</h3></div></div>
-      ${photos.url(p.id, p.photoAt) ? `<button type="button" class="phbig" data-phview="${esc(p.id)}" aria-label="Show the photo of ${esc(p.name)} bigger"><img src="${photos.url(p.id, p.photoAt)}" alt="Photo of ${esc(p.name)}"></button>` : p.photoAt ? '<p class="fine">The photo is on its way from your other device.</p>' : ''}
-      ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}${p.time ? ` · ${p.time}${p.end ? '–' + p.end : ''}` : ''}</span>` : ''}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
+      ${photos.url(rootId(p), p.photoAt) ? `<button type="button" class="phbig" data-phview="${esc(p.id)}" aria-label="Show the photo of ${esc(p.name)} bigger"><img src="${photos.url(rootId(p), p.photoAt)}" alt="Photo of ${esc(p.name)}"></button>` : p.photoAt ? '<p class="fine">The photo is on its way from your other device.</p>' : ''}
+      ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}${p.time ? ` · ${p.time}${p.end ? '–' + p.end : ''}` : ''}</span>` : ''}${family(rootId(p)).filter(x => x !== p && x.day).sort((a, b) => a.day - b.day).map(x => `<button type="button" class="dpill other" data-open="${esc(x.id)}" style="--dc:${dayColor(x.day)};--dt:${dayInk(x.day)}" aria-label="Open the Day ${x.day} visit">also Day ${x.day}${x.time ? ` · ${x.time}` : ''}</button>`).join('')}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
       ${goButtons(p)}
       <div class="planrow">
         <button type="button" class="btn ${p.visited ? 'done' : ''}" data-visit="${esc(p.id)}" aria-pressed="${p.visited}">${p.visited ? '✓ Been here' : 'Mark as visited'}</button>
-        <label class="daypick"><span>Plan for</span><select data-setday="${esc(p.id)}" aria-label="Plan for which day">${dayOptions(p.day)}</select></label>
+        <label class="daypick"><span>Plan for</span><select data-setday="${esc(p.id)}" aria-label="Plan for which day">${dayOptions(p.day, p)}</select></label>
       </div>
       ${p.note ? `<div><span class="eyebrow">Notes</span><p class="dnote">${esc(p.note)}</p></div>` : ''}
       ${p.hours?.open && p.hours?.close ? `<div><span class="eyebrow">Hours</span><p class="plain">${p.hours.open}–${p.hours.close}${p.hours.closed.length ? ` · closed ${p.hours.closed.map(x => DAYNAMES[x]).join(', ')}` : ''}</p></div>` : ''}
@@ -853,8 +886,8 @@ function renderPanelInner() {
     if (!draft.name) { nm.focus(); toast('Give it a name first.'); return; }
     const pending = $('#f-tag')?.value.trim(); if (pending) addTag(pending);
     if (draft._photo !== undefined) {
-      if (draft._photo) { const at = photos.put(draft.id, draft._photo); if (at) draft.photoAt = at; else toast('This phone’s storage for the app is full, so the photo wasn’t saved.'); }
-      else { photos.remove(draft.id); draft.photoAt = 0; }
+      if (draft._photo) { const at = photos.put(rootId(draft), draft._photo); if (at) draft.photoAt = at; else toast('This phone’s storage for the app is full, so the photo wasn’t saved.'); }
+      else { photos.remove(rootId(draft)); draft.photoAt = 0; }
     }
     const saved = savePlace(draft);
     editSnap = null;
@@ -883,11 +916,11 @@ function openMenu(btn) {
     ${viewOnly ? '' : it('edit', 'Edit', ic('<path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'))}
     ${viewOnly ? '' : it('visit', p.visited ? 'Mark as not visited' : 'Mark as visited', ic('<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'))}
     ${viewOnly ? '' : it('fav', p.fav ? 'Remove must-go' : 'Make must-go', ic('<path d="M12 20.5 4.2 13A4.8 4.8 0 0 1 12 6.8a4.8 4.8 0 0 1 7.8 6.2z" fill="' + (p.fav ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'))}
-    ${viewOnly ? '' : `<label class="qi qday">${ic('<rect x="4" y="5.5" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M9 3.5v4M15 3.5v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>')}<span>Plan for</span><select data-setday="${esc(p.id)}" aria-label="Plan ${esc(p.name)} for which day">${dayOptions(p.day)}</select></label>`}
+    ${viewOnly ? '' : `<label class="qi qday">${ic('<rect x="4" y="5.5" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M9 3.5v4M15 3.5v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>')}<span>Plan for</span><select data-setday="${esc(p.id)}" aria-label="Plan ${esc(p.name)} for which day">${dayOptions(p.day, p)}</select></label>`}
     ${it('show', 'Show on map', ic('<path d="M12 21s-6.5-6.4-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.6 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.8" r="2.3" fill="currentColor"/>'))}
     <a role="menuitem" class="qi" href="${gmapsDirLink(p)}" target="_blank" rel="noopener">${ic('<path d="M4 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')}<span>Google Maps directions</span></a>
     <a role="menuitem" class="qi" href="${wazeLink(p)}" target="_blank" rel="noopener">${ic('<path d="M4 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')}<span>Waze directions</span></a>
-    ${viewOnly ? '' : `<div class="qsep"></div>` + it('del', 'Delete…', ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'), 'danger')}`;
+    ${viewOnly ? '' : `<div class="qsep"></div>` + it('del', p.copyOf ? `Remove from Day ${p.day}…` : 'Delete…', ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'), 'danger')}`;
   menuEl.hidden = false;
   placeMenu();
   menuEl.querySelector('.qi')?.focus({ preventScroll: true });
@@ -907,18 +940,18 @@ function closeMenu(focusBack = false) {
 }
 function deleteWithUndo(id) {
   const p = places.find(x => x.id === id); if (!p) return;
-  const copy = { ...p };
+  const gone = places.filter(x => x.id === id || x.copyOf === id).map(x => ({ ...x })).sort((a, b) => !!a.copyOf - !!b.copyOf);   // the place before its visits
   deletePlace(id);
-  if (view.kind === 'detail' && view.id === id) view = { kind: 'list' };
+  if (view.kind === 'detail' && view.id === id) view = p.copyOf ? { kind: 'detail', id: p.copyOf } : { kind: 'list' };
   renderMap(); renderPanel();
-  toastAction(`Deleted “${shortName(copy.name)}”.`, 'Undo', () => { savePlace(copy); renderMap(); renderPanel(); toast('Restored'); });
+  toastAction(p.copyOf ? `Took “${shortName(p.name)}” off Day ${p.day}.` : `Deleted “${shortName(p.name)}”.`, 'Undo', () => { for (const x of gone) savePlace(x); renderMap(); renderPanel(); toast('Restored'); });
 }
 menuEl.addEventListener('click', e => {
   const b = e.target.closest('[data-qa]'); if (!b) { if (e.target.closest('a')) closeMenu(); return; }
   const id = menuFor, p = places.find(x => x.id === id); if (!p) { closeMenu(); return; }
   const act = b.dataset.qa;
   if (act === 'del') {
-    b.outerHTML = `<div class="qconfirm"><span>Delete “${esc(shortName(p.name))}”?</span><button type="button" class="btn danger" data-qa="delyes">Delete</button></div>`;
+    b.outerHTML = `<div class="qconfirm"><span>${p.copyOf ? `Take it off Day ${p.day}? It stays on its other days.` : `Delete “${esc(shortName(p.name))}”${family(p.id).length > 1 ? ' from every day' : ''}?`}</span><button type="button" class="btn danger" data-qa="delyes">Delete</button></div>`;
     placeMenu(); menuEl.querySelector('[data-qa="delyes"]')?.focus(); return;
   }
   closeMenu();
@@ -930,9 +963,8 @@ menuEl.addEventListener('click', e => {
 });
 menuEl.addEventListener('change', e => {
   const sd = e.target.closest('[data-setday]'); if (!sd) return;
-  const d = pickDay(sd.value);
-  updatePlace(sd.dataset.setday, { day: d, order: d ? nextOrder(d, sd.dataset.setday) : 0 });
-  closeMenu(); toast(d ? `Planned for Day ${d}` : 'Removed from the plan'); renderMap(); renderPanel();
+  setDayFromMenu(sd.dataset.setday, sd.value);
+  closeMenu(); renderMap(); renderPanel();
 });
 menuEl.addEventListener('keydown', e => {
   const items = [...menuEl.querySelectorAll('.qi, .qconfirm .btn')];
@@ -1251,15 +1283,30 @@ function daysBody(shown) {
         <button type="button" class="tclear" data-delday="${d}">Remove day</button></div>`}
     </div>`;
   }
-  const loose = shown.filter(p => !p.day).sort((a, b) => (a.visited - b.visited) || a.name.localeCompare(b.name));
+  const loose = shown.filter(p => !p.copyOf && !visitDays(p).length).sort((a, b) => (a.visited - b.visited) || a.name.localeCompare(b.name));
   if (loose.length && !dayFocus) out += `<div class="group"><h3>Not planned yet <span>${loose.length}</span></h3>` + loose.map(p => itemHTML(p, distTxt(p))).join('') + `</div>`;
   return out;
 }
-function dayOptions(cur) {
-  const n = Math.max(1, tripDays());
-  return `<option value="">Not planned</option>` +
-    Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${cur === i + 1 ? 'selected' : ''}>Day ${i + 1}${dayTitle(i + 1) ? ' · ' + esc(dayTitle(i + 1)) : ''}</option>`).join('') +
-    (n < 30 ? `<option value="new">+ New day (Day ${n + 1})</option>` : '');
+// With a place p that already has a day, a second group adds it to another day as well (a second visit).
+function dayOptions(cur, p) {
+  const n = Math.max(1, tripDays()), has = p && cur ? visitDays(p) : [];
+  const free = Array.from({ length: n }, (_, i) => i + 1).filter(d => !has.includes(d));
+  return `<option value="">${p?.copyOf ? 'Not this day' : 'Not planned'}</option>` +
+    Array.from({ length: n }, (_, i) => i + 1).filter(d => d === cur || !has.includes(d)).map(d => `<option value="${d}" ${cur === d ? 'selected' : ''}>Day ${d}${dayTitle(d) ? ' · ' + esc(dayTitle(d)) : ''}</option>`).join('') +
+    (n < 30 ? `<option value="new">+ New day (Day ${n + 1})</option>` : '') +
+    (has.length ? `<optgroup label="Also go on another day">${free.map(d => `<option value="also:${d}">Also Day ${d}${dayTitle(d) ? ' · ' + esc(dayTitle(d)) : ''}</option>`).join('')}${n < 30 ? `<option value="also:new">Also a new day (Day ${n + 1})</option>` : ''}</optgroup>` : '');
+}
+// A "Plan for" pick on place id: move this visit, take it off the plan, or ('also:N') add another visit.
+function setDayFromMenu(id, v) {
+  if (v.startsWith('also:')) {
+    const d = pickDay(v.slice(5)); const vis = addVisit(id, d);
+    if (vis) toast(`Also planned for Day ${d}`);
+    return;
+  }
+  const p = places.find(x => x.id === id), d = pickDay(v);
+  if (p?.copyOf && d && family(p.copyOf).some(x => x.day === d && x !== p)) { toast(`Already on Day ${d}`); return; }
+  updatePlace(id, { day: d, order: d ? nextOrder(d, id) : 0 });
+  toast(d ? `Planned for Day ${d}` : p?.copyOf ? `Taken off Day ${p.day}` : 'Removed from the plan');
 }
 // A "Plan for" value: '' (none), a day number, or 'new' (adds a day).
 function pickDay(v) {
@@ -1275,9 +1322,11 @@ function removeDay(d) {
   const now = Date.now();
   tt.removeDay(d);
   for (const p of places) {
-    if (p.day === d) Object.assign(p, { day: null, order: 0, updatedAt: now });
+    if (p.day === d && p.copyOf) { p.day = -1; sync.markDeleted(p.id); }
+    else if (p.day === d) Object.assign(p, { day: null, order: 0, updatedAt: now });
     else if (p.day > d) Object.assign(p, { day: p.day - 1, updatedAt: now });
   }
+  places = places.filter(p => p.day !== -1);
   const titles = {};
   for (const [k, v] of Object.entries(trip.titles)) { const n = +k; if (n < d) titles[n] = v; else if (n > d) titles[n - 1] = v; }
   saveTrip({ days: Math.max(0, tripDays() - 1), titles });
@@ -1286,34 +1335,43 @@ function removeDay(d) {
 }
 // Opened from the Timetable (from: 'time'), each ticked place also gets a time box, and Save / Back return there.
 function openDayPick(d) {
-  view = { kind: 'daypick', day: d, picks: new Set(stopsOf(d).map(p => p.id)), from: listMode, times: {} };
+  view = { kind: 'daypick', day: d, picks: new Set(stopsOf(d).map(rootId)), from: listMode, times: {} };
   renderPanel(); setSheet('full');
 }
 function renderDayPick(head, body) {
   const d = view.day, picks = view.picks;
-  const rows = [...places].sort((a, b) => ((a.day === d) - (b.day === d)) * -1 || (!!a.day - !!b.day) || a.name.localeCompare(b.name));
+  const onD = p => family(p.id).find(x => x.day === d);   // its visit on this day, if any
+  const rows = roots().sort((a, b) => (!!onD(b) - !!onD(a)) || (!!visitDays(a).length - !!visitDays(b).length) || a.name.localeCompare(b.name));
   const timed = view.from === 'time';
-  const timeOf = p => (p.id in view.times ? view.times[p.id] : p.day === d ? p.time : '');
+  const timeOf = p => (p.id in view.times ? view.times[p.id] : onD(p)?.time || '');
+  const where = p => { const o = visitDays(p).filter(x => x !== d); return onD(p) ? `On Day ${d}${o.length ? ` · also Day ${o.join(', ')}` : ''}` : o.length ? `On Day ${o.join(', ')} · ticking adds Day ${d} too` : 'Not planned'; };
   head.innerHTML = `<button type="button" class="back" data-back-days>‹ ${timed ? 'Timetable' : 'Days'}</button>
     <h2 style="margin-top:6px">Day ${d}${dayTitle(d) ? ` <small>${esc(dayTitle(d))}</small>` : ''}</h2>`;
   body.innerHTML = `<div class="form imp">
-    <p class="fine" style="margin:0">Tick the places for Day ${d}${timed ? ' and give them a time if you like' : ''}. Places already on another day move here.</p>
+    <p class="fine" style="margin:0">Tick the places for Day ${d}${timed ? ' and give them a time if you like' : ''}. A place on another day stays there and is added here too.</p>
     <div class="improws">${rows.map(p => `
       <div class="improw${picks.has(p.id) ? '' : ' off'}">
         <input type="checkbox" id="dp-${esc(p.id)}" data-dp="${esc(p.id)}" ${picks.has(p.id) ? 'checked' : ''} aria-label="Plan ${esc(p.name)} for Day ${d}">
         <label for="dp-${esc(p.id)}" class="impdot">${dotFor(p)}</label>
-        <label for="dp-${esc(p.id)}" class="impname"><b>${esc(p.name)}</b><small>${p.day && p.day !== d ? `Now on Day ${p.day}` : p.day === d ? `On Day ${d}` : 'Not planned'}${p.visited ? ' · visited' : ''}</small></label>
+        <label for="dp-${esc(p.id)}" class="impname"><b>${esc(p.name)}</b><small>${where(p)}${p.visited ? ' · visited' : ''}</small></label>
         ${timed && picks.has(p.id) ? `<input type="time" class="dptime" data-dptime="${esc(p.id)}" value="${timeOf(p) || ''}" aria-label="Time for ${esc(p.name)} on Day ${d}">` : '<span></span>'}
       </div>`).join('')}</div>
     <div class="row"><button type="button" class="btn primary" data-dpsave>Save Day ${d}</button><button type="button" class="btn ghost" data-back-days>Cancel</button></div></div>`;
 }
 function saveDayPick() {
   const d = view.day, picks = view.picks, now = Date.now();
-  let order = Math.max(0, ...stopsOf(d).filter(p => picks.has(p.id)).map(p => p.order || 0));
-  for (const p of places) {
-    if (picks.has(p.id) && p.day !== d) Object.assign(p, { day: d, order: ++order, updatedAt: now, time: '', end: '' });
-    else if (!picks.has(p.id) && p.day === d) Object.assign(p, { day: null, order: 0, updatedAt: now, time: '', end: '' });
-    if (picks.has(p.id) && p.id in view.times && view.times[p.id] !== p.time) Object.assign(p, { time: view.times[p.id], end: view.times[p.id] ? p.end : '', updatedAt: now });
+  let order = Math.max(0, ...stopsOf(d).filter(p => picks.has(rootId(p))).map(p => p.order || 0));
+  for (const r of roots()) {
+    let v = family(r.id).find(x => x.day === d);
+    if (picks.has(r.id) && !v) {
+      if (!r.day) { Object.assign(r, { day: d, order: ++order, updatedAt: now, time: '', end: '' }); v = r; }
+      else { v = cleanPlace({ ...r, id: newId(), copyOf: r.id, day: d, order: ++order, time: '', end: '', visited: false, createdAt: now, updatedAt: now }); places.push(v); }
+    } else if (!picks.has(r.id) && v) {
+      if (v.copyOf) { places = places.filter(x => x !== v); sync.markDeleted(v.id); }
+      else Object.assign(v, { day: null, order: 0, updatedAt: now, time: '', end: '' });
+      v = null;
+    }
+    if (v && r.id in view.times && view.times[r.id] !== v.time) Object.assign(v, { time: view.times[r.id], end: view.times[r.id] ? v.end : '', updatedAt: now });
   }
   if (d > trip.days) saveTrip({ days: d });
   resortDay(d);
@@ -1343,7 +1401,7 @@ function editDayTitle(btn) {
 
 
 /* ---------- quick sort: give imported "Other" places a type (and a day) ---------- */
-const unsorted = () => places.filter(p => p.cat === 'other' && !p.sorted && !p.icon);
+const unsorted = () => roots().filter(p => p.cat === 'other' && !p.sorted && !p.icon);
 function sortCardHTML() {
   const n = unsorted().length;
   if (!n || viewOnly) return '';
@@ -1509,10 +1567,11 @@ function itemHTML(p, dist, extra = '') {
     ${dotFor(p)}
     <span style="min-width:0"><span class="nm"><span>${esc(p.name)}</span>${p.fav ? '<svg class="heart" width="13" height="13" viewBox="0 0 24 24" aria-label="Must-go"><path d="M12 21 3.5 12.7A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 8.5 6.7z" fill="currentColor"/></svg>' : ''}</span>
     ${p.note ? `<span class="nt">${esc(p.note)}</span>` : ''}${p.tags?.length || st || p.price ? `<span class="tgs">${st ? `<span class="os ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}">${st.open === true ? 'Open' : st.open === false ? 'Closed' : 'Hours'}</span>` : ''}${p.price ? `<span class="pr">${PRICE[p.price]}</span>` : ''}${tagChips(p.tags)}</span>` : ''}</span>
-    <span class="km">${dist ? `<span>${dist}</span>` : ''}${p.day && listMode !== 'days' && listMode !== 'today' ? `<span class="tk" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}</span>` : ''}${p.visited ? '<span class="stampv" aria-label="Visited">Visited</span>' : ''}${p.exact ? '' : '<span class="approx" title="Approximate spot. Open it and paste exact coordinates.">≈ approx</span>'}</span></button>${extra}<button type="button" class="more" data-more="${esc(p.id)}" aria-label="More actions for ${esc(p.name)}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>`;
+    <span class="km">${dist ? `<span>${dist}</span>` : ''}${p.day && listMode !== 'days' && listMode !== 'today' ? (vd => `<span class="tk" style="--dc:${dayColor(vd[0])};--dt:${dayInk(vd[0])}">Day ${vd.join(' · ')}</span>`)(p.copyOf ? [p.day] : visitDays(p)) : ''}${p.visited ? '<span class="stampv" aria-label="Visited">Visited</span>' : ''}${p.exact ? '' : '<span class="approx" title="Approximate spot. Open it and paste exact coordinates.">≈ approx</span>'}</span></button>${extra}<button type="button" class="more" data-more="${esc(p.id)}" aria-label="More actions for ${esc(p.name)}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>`;
 }
 function listBody() {
-  const shown = places.filter(p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (!favOnly || p.fav));
+  const all = places.filter(p => filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (!favOnly || p.fav));
+  const shown = all.filter(p => !p.copyOf);   // one row per place; the day views below get every visit
   if (!shown.length) return `<div class="empty"><p>${hideVisited && places.some(p => p.visited) ? 'Everything here is visited. Tap “Show visited” to see them.' : favOnly && !places.some(p => p.fav) ? 'No must-go places yet. Tap the heart on a place to make it one.' : favOnly ? 'No must-go places match the other filters.' : tagFilter.size ? 'No pins match these tags and categories.' : 'All categories are hidden. Turn some back on above.'}</p></div>`;
   const byVisit = (a, b) => (a.visited - b.visited);
   if (listMode === 'near') {
@@ -1520,9 +1579,9 @@ function listBody() {
     const rows = shown.map(p => [km(me, p), p]).sort((a, b) => byVisit(a[1], b[1]) || a[0] - b[0]);
     return `<p class="lnote">Closest first, from where you are now (straight line).</p>` + rows.map(([d, p]) => itemHTML(p, fmtDist(d))).join('');
   }
-  if (listMode === 'days') return daysBody(shown);
+  if (listMode === 'days') return daysBody(all);
   if (listMode === 'time') return tt.body(ttCtx());
-  if (listMode === 'today') return todayBody(shown);
+  if (listMode === 'today') return todayBody(all);
   const s = stayOf();
   let out = sortCardHTML() + (s ? '' : `<p class="lnote">Pin your stay and each place will show how far it is from your bed.</p>`);
   for (const c of CAT_KEYS) {
@@ -2075,14 +2134,14 @@ function openPhotoMenu(btn, input, onPick) {
 // Straight onto a saved place (place card's Add / Paste a photo).
 function photoToPlace(id, blob) {
   photos.shrink(blob).then(d => {
-    const at = photos.put(id, d);
+    const at = photos.put(rootId(places.find(x => x.id === id) || { id }), d);
     if (!at) { toast('This phone’s storage for the app is full, so the photo wasn’t saved.'); return; }
     updatePlace(id, { photoAt: at }); renderMap(); renderPanel(); toast('Photo added');
   }).catch(() => toast('That picture couldn’t be read. Try another one.'));
 }
 // The edit form's photo spot. draft._photo: undefined = unchanged, '' = removed, a data URL = newly picked.
 function photoBoxHTML(p) {
-  const src = p._photo !== undefined ? p._photo : photos.url(p.id, p.photoAt);
+  const src = p._photo !== undefined ? p._photo : photos.url(rootId(p), p.photoAt);
   return `${src ? `<img class="phprev" src="${src}" alt="">` : `<span class="phempty" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.5h3l1.6-2.2h6.8L17 8.5h3v10H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.3" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`}
     <div class="phtx"><span class="l">Photo <small class="opt">so you know it when you see it</small></span>
       <div class="row"><button type="button" class="btn ghost phpick" data-phmenu aria-haspopup="menu" aria-expanded="false">${src ? 'Change' : 'Add a photo'}</button><input type="file" accept="image/*" id="f-photo" hidden>${src ? '<button type="button" class="linkbtn sm" data-phremove>Remove</button>' : ''}</div>
@@ -2090,7 +2149,7 @@ function photoBoxHTML(p) {
 }
 // Tap the photo on a place card: show it big over everything; tap or Escape closes.
 function showPhoto(p) {
-  const src = photos.url(p.id, p.photoAt); if (!src) return;
+  const src = photos.url(rootId(p), p.photoAt); if (!src) return;
   const el = document.createElement('div');
   el.className = 'phlight'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `Photo of ${p.name}`);
   el.innerHTML = `<img src="${src}" alt="Photo of ${esc(p.name)}"><span>${esc(p.name)}</span><button type="button" class="btn">Close</button>`;
@@ -2389,14 +2448,14 @@ function renderSearch() {
   // Your own pins and tags come first.
   const nq = norm(q.replace(/^#/, ''));
   const tagHits = nq ? allTags().filter(t => norm(t).includes(nq)).slice(0, 4) : [];
-  const mine = nq && !q.trim().startsWith('#') ? places.filter(p => {
+  const mine = nq && !q.trim().startsWith('#') ? roots().filter(p => {
     const hay = norm(p.name) + ' ' + norm(p.note) + ' ' + (p.tags || []).map(norm).join(' ');
     return nq.split(' ').every(w => hay.includes(w));
   }).sort((a, b) => (norm(b.name).startsWith(nq) - norm(a.name).startsWith(nq)) || a.name.localeCompare(b.name)).slice(0, 6) : [];
   if (tagHits.length) {
     html += '<h4>Your tags</h4>';
     for (const t of tagHits) {
-      const n = places.filter(p => (p.tags || []).some(x => x.toLowerCase() === t.toLowerCase())).length;
+      const n = roots().filter(p => (p.tags || []).some(x => x.toLowerCase() === t.toLowerCase())).length;
       opts.push({ type: 'tag', tag: t });
       html += optHTML(opts.length - 1, `<span class="dot hash">#</span>`, `Show only #${hl(t, q.replace(/^#/, ''))}`, `${n} ${n === 1 ? 'pin' : 'pins'}`);
     }
@@ -2682,7 +2741,7 @@ document.querySelector('.panel').addEventListener('change', e => {
   const dpk = e.target.closest?.('[data-dp]');
   if (dpk && view.kind === 'daypick') { const pb = $('#pbody'), top = pb.scrollTop; dpk.checked ? view.picks.add(dpk.dataset.dp) : view.picks.delete(dpk.dataset.dp); renderPanel(); pb.scrollTop = top; return; }
   const sd = e.target.closest?.('[data-setday]');
-  if (sd) { const d = pickDay(sd.value); updatePlace(sd.dataset.setday, { day: d, order: d ? nextOrder(d, sd.dataset.setday) : 0 }); toast(d ? `Planned for Day ${d}` : 'Removed from the plan'); renderMap(); renderPanel(); return; }
+  if (sd) { const p0 = places.find(x => x.id === sd.dataset.setday); setDayFromMenu(sd.dataset.setday, sd.value); if (view.kind === 'detail' && !places.some(x => x.id === view.id) && p0) view.id = p0.copyOf; renderMap(); renderPanel(); return; }
   if (view.kind !== 'import') return;
   const t = e.target;
   const pb = $('#pbody'), top = pb.scrollTop;
@@ -2707,8 +2766,8 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
   // Pins gained time/end (29 Nov 2026). A device that ran an older version kept copies without them, which look
   // up to date. Forgetting what the server has makes the next sync take the server's copy on equal timestamps
   // (syncRows treats a row it hasn't seen as the server's); local edits that are newer still go up.
-  // 3 = photoAt (29 Nov 2026).
-  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 3) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '3'); } } catch {}
+  // 3 = photoAt (29 Nov 2026). 4 = copyOf, a place on more than one day (29 Nov 2026).
+  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 4) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '4'); } } catch {}
   await seedOnFirstVisit();
   { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
   renderMap(); renderPanel();
