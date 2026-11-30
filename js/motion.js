@@ -98,7 +98,7 @@ export const rowsFor = (root, ids) => [...root.querySelectorAll(ROWS)].filter(el
 /* ---------- ink lines ---------- */
 const GROUPS = '.modes,.mfilter';
 const selOf = g => g.querySelector('.mode[aria-selected="true"], input:checked + span');
-// Which word each switch had picked before a re-render.
+// Which word each switch shows (kept after each render: a radio is already ticked when its change handler runs).
 export const lineState = panel => [...panel.querySelectorAll(GROUPS)].map(g => selOf(g)?.textContent || '');
 // After it: a new screen draws its title swash; a switch whose word changed draws the new underline.
 // `late`: the screen is sliding in, so wait until it is mostly there.
@@ -110,4 +110,9 @@ export function drawLines(panel, was, newScreen, late) {
     const s = selOf(g);
     if (s && was[i] !== undefined && was[i] !== s.textContent) { s.style.setProperty('--dd', (d + 40) + 'ms'); s.classList.add('draw'); }
   });
+}
+// Draw an element's line again (an element that stays on screen, like a tab label).
+export function redraw(el) {
+  if (!el || calm()) return;
+  el.classList.remove('draw'); void el.offsetWidth; el.classList.add('draw');
 }

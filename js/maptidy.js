@@ -1,6 +1,6 @@
 // Keeping the map tidy: short pin names, bundling close pins, moving names out of each other's way.
-import { esc } from './util.js?v=202612010053';
-import { svgArt, artOf } from './art.js?v=202612010053';
+import { esc } from './util.js?v=202612010057';
+import { svgArt, artOf } from './art.js?v=202612010057';
 
 let map, mapEl, getSelId = () => null;
 export function setup(m, el, sel) { map = m; mapEl = el; getSelId = sel; }

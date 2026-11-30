@@ -1406,3 +1406,7 @@ h2.swash::after{content:"";position:absolute;left:-4px;bottom:-1px;width:calc(10
 .draw::after{animation:drawline .34s cubic-bezier(.5,0,.3,1) var(--dd,0ms) backwards}
 h2.swash.draw::after{animation-duration:.45s}
 @media (prefers-reduced-motion:reduce){.draw::after{animation:none}}
+.tab[aria-current="page"] span{text-decoration:none;position:relative}
+.tab[aria-current="page"] span::after{content:"";position:absolute;left:-1px;right:-1px;bottom:-4px;height:5px;pointer-events:none;
+  background:var(--red);-webkit-mask:var(--wavy) repeat-x 0 0/10px 5px;mask:var(--wavy) repeat-x 0 0/10px 5px}
+.tab span.draw::after{--dd:60ms}
