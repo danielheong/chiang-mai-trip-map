@@ -6,6 +6,13 @@
 // glass and a quiet little flower for anything unsorted. Rendered through the #wc watercolor filter in index.html.
 const K = 'stroke="#4A4036" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"';
 const N = 'fill="none" ' + K;
+const PLANE_ART = `<g transform="rotate(45 24 24)">
+     <path d="M20.8 18 6 27v3.6l14.8-4.4zM27.2 18 42 27v3.6l-14.8-4.4z" fill="#9DC3DE" ${K}/>
+     <path d="M6 27v3.6l3-.9v-3.6zM42 27v3.6l-3-.9v-3.6z" fill="#D9604F"/>
+     <path d="M20.9 37.2 15.5 41v2.3l8.5-1.8 8.5 1.8V41l-5.4-3.8z" fill="#9DC3DE" ${K}/>
+     <path d="M24 4.5c2.1 0 3.2 2.6 3.2 5.4v26.6c0 2.6-1.2 4.9-3.2 6.4-2-1.5-3.2-3.8-3.2-6.4V9.9c0-2.8 1.1-5.4 3.2-5.4z" fill="#F7EFE0" ${K}/>
+     <path d="M22.4 10.2c1-.8 2.2-.8 3.2 0" fill="none" stroke="#4A4036" stroke-width="1.1" stroke-linecap="round"/>
+     <path d="M24 30v9.5" stroke="#D9604F" stroke-width="1.6" stroke-linecap="round"/></g>`;
 export const CATS = {
   stay: { label: 'Stay', art:
     `<path d="M5.5 23 24 9l18.5 14z" fill="#D9897A" ${K}/>
@@ -62,6 +69,7 @@ export const CATS = {
      <path d="M33 4.5 21 19" fill="none" stroke="#9C7660" stroke-width="1.4" stroke-linecap="round"/>
      <circle cx="25.6" cy="13.6" r="3.2" fill="#8FAA72" ${K}/><circle cx="26.4" cy="12.9" r="1.1" fill="#D9604F"/>
      <path d="M11.5 10.8h7" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".8"/>` },
+  airport: { label: 'Airport', art: PLANE_ART },
   other: { label: 'Other', art:
     `<path d="M24 31v11" fill="none" stroke="#7E9C62" stroke-width="1.8" stroke-linecap="round"/>
      <path d="M24 38c-3.5-3.5-7.5-3.5-9.5-1.5 3 2.6 6.6 2.8 9.5 1.5z" fill="#B5CF7A" ${K}/>
@@ -91,14 +99,7 @@ export const EXTRA_ICONS = {
      <path d="M4.5 34h39" ${N}/>
      <circle cx="12.5" cy="35.5" r="4" fill="#4A4036"/><circle cx="12.5" cy="35.5" r="1.5" fill="#F7EFE0"/>
      <circle cx="35" cy="35.5" r="4" fill="#4A4036"/><circle cx="35" cy="35.5" r="1.5" fill="#F7EFE0"/>` },
-  plane: { label: 'Airport', art:
-    `<g transform="rotate(45 24 24)">
-     <path d="M20.8 18 6 27v3.6l14.8-4.4zM27.2 18 42 27v3.6l-14.8-4.4z" fill="#9DC3DE" ${K}/>
-     <path d="M6 27v3.6l3-.9v-3.6zM42 27v3.6l-3-.9v-3.6z" fill="#D9604F"/>
-     <path d="M20.9 37.2 15.5 41v2.3l8.5-1.8 8.5 1.8V41l-5.4-3.8z" fill="#9DC3DE" ${K}/>
-     <path d="M24 4.5c2.1 0 3.2 2.6 3.2 5.4v26.6c0 2.6-1.2 4.9-3.2 6.4-2-1.5-3.2-3.8-3.2-6.4V9.9c0-2.8 1.1-5.4 3.2-5.4z" fill="#F7EFE0" ${K}/>
-     <path d="M22.4 10.2c1-.8 2.2-.8 3.2 0" fill="none" stroke="#4A4036" stroke-width="1.1" stroke-linecap="round"/>
-     <path d="M24 30v9.5" stroke="#D9604F" stroke-width="1.6" stroke-linecap="round"/></g>` },
+  plane: { label: 'Airport', art: PLANE_ART },   // kept for pins that picked it before the Airport type existed
   heart: { label: 'Heart', art:
     `<path d="M24 41 9.5 27A9 9 0 0 1 24 15.2 9 9 0 0 1 38.5 27z" fill="#E58C7E" ${K}/>
      <path d="M15 23.5a4.5 4.5 0 0 1 5-4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>` },
@@ -181,7 +182,7 @@ export const EXTRA = [
   { id:'tongtemtoh', name:'Tong Tem Toh', cat:'eat', lat:18.7975, lng:98.9675, blurb:'Popular northern Thai spot on Nimman. Expect a queue.' },
   { id:'khaosoimaesai', name:'Khao Soi Mae Sai', cat:'eat', lat:18.8015, lng:98.9790, blurb:'Local favourite for khao soi, mornings to early afternoon.' },
   { id:'ironbridge', name:'Iron Bridge (Nawarat)', cat:'see', lat:18.7883, lng:99.0030, blurb:'Footbridge over the Ping. Nice at night.', alias:'iron bridge nawarat' },
-  { id:'airport', name:'Chiang Mai Airport (CNX)', cat:'other', lat:18.7668, lng:98.9626, blurb:'International airport, about 15 minutes from the Old City.', alias:'cnx airport' },
+  { id:'airport', name:'Chiang Mai Airport (CNX)', cat:'airport', lat:18.7668, lng:98.9626, blurb:'International airport, about 15 minutes from the Old City.', alias:'cnx airport' },
   { id:'trainstation', name:'Chiang Mai Railway Station', cat:'other', lat:18.7847, lng:99.0167, blurb:'Overnight trains to and from Bangkok.', alias:'train' },
   { id:'arcade', name:'Arcade Bus Terminal', cat:'other', lat:18.8050, lng:99.0160, blurb:'Long-distance buses, e.g. to Chiang Rai and Pai.', alias:'bus station' },
   { id:'a-oldcity', name:'Old City (area)', cat:'stay', lat:18.7880, lng:98.9860, blurb:'Walkable area inside the moat, full of temples and guesthouses.' },

@@ -10,7 +10,7 @@
   --gold:#E0A526; --saffron:#E8792B; --red:#D2452F; --teal:#1F7A7A;
   --map-land:#E6DDB4;
   /* category colours (behind icons, chips, dots) */
-  --c-stay:#F6B3A4; --c-see:#F6D36A; --c-eat:#F7B27A; --c-cafe:#DDBC99; --c-shop:#F2ACC9; --c-nature:#B4D894; --c-night:#B3BAEE; --c-other:#A9D8DA;
+  --c-stay:#F6B3A4; --c-see:#F6D36A; --c-eat:#F7B27A; --c-cafe:#DDBC99; --c-shop:#F2ACC9; --c-nature:#B4D894; --c-night:#B3BAEE; --c-airport:#BCD4F2; --c-other:#A9D8DA;
   --f-title:"Amatic SC","Patrick Hand","Comic Sans MS",cursive;
   --f-hand:"Patrick Hand","Comic Sans MS","Chalkboard SE",cursive;
   --f-body:"Nunito",ui-rounded,"Segoe UI",system-ui,sans-serif;
