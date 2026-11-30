@@ -5,8 +5,8 @@
 //     encrypted on the trip code, so both travellers see it.
 // Nothing is stored here; this screen reads both stores and writes each entry to the right one.
 // The baht-per-ringgit rate is one number for both (the most recently changed one wins).
-import * as spend from './expenses.js?v=202612010042';
-import * as bills from './bills.js?v=202612010042';
+import * as spend from './expenses.js?v=202612010053';
+import * as bills from './bills.js?v=202612010053';
 
 const XCATS = spend.XCATS;
 const FILTER_KEY = 'cm-trip-map-money-filter';
@@ -245,11 +245,16 @@ export function onClick(t, ctx) {
   if (t.closest('[data-mcancel]')) { v.edit = null; v.adding = false; v.again = null; v.settle = false; ctx.rerender(); return true; }
   const del = t.closest('[data-mdel]');
   if (del) {
-    const [k, id] = del.dataset.mdel.split(':');
-    const undo = k === 'x' ? spend.deleteEntry(id) : bills.deleteBill(id);
-    if (v.edit === del.dataset.mdel) v.edit = null;
-    ctx.rerender();
-    if (undo) ctx.toastAction('Deleted', 'Undo', () => { undo(); ctx.rerender(); });
+    const [k, id] = del.dataset.mdel.split(':'), row = del.closest('.xrow');
+    if (row?.dataset.leaving) return true;
+    if (row) row.dataset.leaving = '1';
+    // the row fades off, then the list closes up (js/motion.js)
+    (ctx.leave ? ctx.leave(row) : Promise.resolve()).then(() => {
+      const undo = k === 'x' ? spend.deleteEntry(id) : bills.deleteBill(id);
+      if (v.edit === del.dataset.mdel) v.edit = null;
+      ctx.flip?.(); ctx.rerender();
+      if (undo) ctx.toastAction('Deleted', 'Undo', () => { undo(); ctx.flip?.(); ctx.rerender(); });
+    });
     return true;
   }
   if (t.closest('[data-msettle]')) { v.settle = true; ctx.rerender(); return true; }

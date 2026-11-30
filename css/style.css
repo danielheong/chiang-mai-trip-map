@@ -1393,3 +1393,16 @@ h2.swash::after{content:"";position:absolute;left:-4px;bottom:-1px;width:calc(10
 .keeprow{display:flex;align-items:flex-start;gap:9px;margin:2px 2px 0;font:17px/1.25 var(--f-hand);cursor:pointer}
 .keeprow input{flex:none;margin-top:2px}
 .keeprow small{display:block;font:12.5px/1.35 var(--f-body);color:var(--muted)}
+
+/* ---------- small motion (1 Dec 2026, js/motion.js) ----------
+   The switch underline is a masked wave (not text-decoration) so it can be drawn in; the title swash and the
+   underline draw themselves left to right when they newly appear (.draw, added by fx.drawLines). */
+.mode[aria-selected="true"],.mfilter input:checked + span{text-decoration:none;position:relative}
+.mode[aria-selected="true"]::after,.mfilter input:checked + span::after{content:"";position:absolute;left:0;right:0;bottom:1px;height:5px;pointer-events:none;
+  background:color-mix(in srgb,var(--ink) 75%,transparent);
+  -webkit-mask:var(--wavy) repeat-x 0 0/10px 5px;mask:var(--wavy) repeat-x 0 0/10px 5px}
+:root{--wavy:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='5'%3E%3Cpath d='M0 2.5c1.25-2.2 3.75-2.2 5 0s3.75 2.2 5 0' stroke='%23000' stroke-width='1.25' fill='none'/%3E%3C/svg%3E")}
+@keyframes drawline{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.draw::after{animation:drawline .34s cubic-bezier(.5,0,.3,1) var(--dd,0ms) backwards}
+h2.swash.draw::after{animation-duration:.45s}
+@media (prefers-reduced-motion:reduce){.draw::after{animation:none}}

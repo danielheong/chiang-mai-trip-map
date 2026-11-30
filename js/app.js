@@ -2,26 +2,27 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010042';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010042';
-import * as sync from './sync.js?v=202612010042';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010042';
-import * as spend from './expenses.js?v=202612010042';
-import * as ess from './essentials.js?v=202612010042';
-import * as bills from './bills.js?v=202612010042';
-import * as tt from './timetable.js?v=202612010042';
-import * as money from './money.js?v=202612010042';
-import * as photos from './photos.js?v=202612010042';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010042';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010042';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010042';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010042';
-import * as tidy from './maptidy.js?v=202612010042';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010042';
-import * as tr from './transit.js?v=202612010042';
-import * as off from './offline.js?v=202612010042';
-import { offlineHTML, saveOffline } from './offline.js?v=202612010042';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010042';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010053';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010053';
+import * as sync from './sync.js?v=202612010053';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010053';
+import * as spend from './expenses.js?v=202612010053';
+import * as ess from './essentials.js?v=202612010053';
+import * as bills from './bills.js?v=202612010053';
+import * as tt from './timetable.js?v=202612010053';
+import * as money from './money.js?v=202612010053';
+import * as photos from './photos.js?v=202612010053';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010053';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010053';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010053';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010053';
+import * as tidy from './maptidy.js?v=202612010053';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010053';
+import * as tr from './transit.js?v=202612010053';
+import * as off from './offline.js?v=202612010053';
+import { offlineHTML, saveOffline } from './offline.js?v=202612010053';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010053';
+import * as fx from './motion.js?v=202612010053';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -220,12 +221,13 @@ function planRestore(snap) {
 // Run a plan change, then offer Undo in the toast.
 function withUndo(fn, msg) {
   const snap = planSnap();
+  armFlip();
   const r = fn();
   if (r === false) return;
   toastAction(typeof msg === 'function' ? msg(r) : msg, 'Undo', () => {
     planRestore(snap);
     if (view.kind === 'detail' && !places.some(x => x.id === view.id)) view = { kind: 'list' };
-    renderMap(); renderPanel(); toast('Undone');
+    armFlip(); renderMap(); renderPanel(); toast('Undone');
   });
 }
 // Another visit of place `id` on day d (the place itself if it has no day yet).
@@ -263,6 +265,7 @@ const ideaLayer = L.layerGroup().addTo(map);
 const pinLayer = L.layerGroup().addTo(map);
 const mapEl = $('#map');
 tidy.setup(map, mapEl, () => view.kind === 'detail' ? view.id : null);
+fx.setupPress();
 tr.setup(map, mapEl, {
   canOpen: () => mode === 'browse',
   open: item => openPreview(item, false),
@@ -461,8 +464,14 @@ function goButtons(p) {
 }
 const tagChips = (tags, cls = 'tg') => (tags || []).map(t => `<span class="${cls}">${esc(t)}</span>`).join('');
 
+// The next re-render slides list rows to their new places (moves, deletes, undo, Done). `fresh`: ids that come in as new.
+let flipNext = null, handingOff = false;
+const armFlip = (fresh = []) => { flipNext = { fresh }; };
 function renderPanel() {
   const from = shownScreen, to = screenNow(), move = rendering ? null : slideMove(from, to);
+  const lines = rendering ? null : fx.lineState($('#panel'));
+  const flip = !rendering && !move && flipNext ? fx.measure($('#pbody'), flipNext.fresh) : null;
+  if (!rendering) flipNext = null;
   const skyMoves = !!(move && from.sky !== to.sky);   // the banner slides only when it comes or goes
   if (move && from) scrollMemory[from.key] = $('#pbody').scrollTop;
   const old = move && move.dir ? snapPanel(skyMoves && from.sky) : null;
@@ -480,6 +489,8 @@ function renderPanel() {
   if (rendering) return;
   shownScreen = screenNow();
   if (move) { $('#pbody').scrollTop = move.back ? scrollMemory[shownScreen.key] || 0 : 0; slidePanel(move, old, skyMoves && shownScreen.sky); }
+  fx.play($('#pbody'), flip);
+  fx.drawLines($('#panel'), lines, !from || !!move, !!move?.dir);
 }
 
 /* ---------- sliding between screens ----------
@@ -851,13 +862,15 @@ function closeMenu(focusBack = false) {
   if (focusBack) menuBtn?.focus({ preventScroll: true });
   menuFor = null; menuBtn = null;
 }
-function deleteWithUndo(id) {
+async function deleteWithUndo(id) {
   const p = places.find(x => x.id === id); if (!p) return;
   const gone = places.filter(x => x.id === id || x.copyOf === id).map(x => ({ ...x })).sort((a, b) => !!a.copyOf - !!b.copyOf);   // the place before its visits
+  if (view.kind === 'list') await fx.leave(fx.rowsFor($('#pbody'), gone.map(x => x.id)));
+  if (!places.some(x => x.id === id)) return;   // tapped twice
   deletePlace(id);
   if (view.kind === 'detail' && view.id === id) view = p.copyOf ? { kind: 'detail', id: p.copyOf } : { kind: 'list' };
-  renderMap(); renderPanel();
-  toastAction(p.copyOf ? `Took “${shortName(p.name)}” off Day ${p.day}.` : `Deleted “${shortName(p.name)}”.`, 'Undo', () => { for (const x of gone) savePlace(x); renderMap(); renderPanel(); toast('Restored'); });
+  armFlip(); renderMap(); renderPanel();
+  toastAction(p.copyOf ? `Took “${shortName(p.name)}” off Day ${p.day}.` : `Deleted “${shortName(p.name)}”.`, 'Undo', () => { for (const x of gone) savePlace(x); armFlip(); renderMap(); renderPanel(); toast('Restored'); });
 }
 menuEl.addEventListener('click', e => {
   const b = e.target.closest('[data-qa]'); if (!b) { if (e.target.closest('a')) closeMenu(); return; }
@@ -1519,7 +1532,7 @@ function moveStop(id, dir) {
   [items[i], items[j]] = [items[j], items[i]];
   const now = Date.now();
   items.forEach((x, k) => { if (x.order !== k + 1) Object.assign(x, { order: k + 1, updatedAt: now }); });
-  persist(); renderMap(); renderPanel();
+  persist(); armFlip(); renderMap(); renderPanel();
 }
 // Dotted route through a focused day's stops, in order.
 const routeLayer = L.layerGroup().addTo(map);
@@ -2368,7 +2381,7 @@ $('#pfoot').addEventListener('click', openSync);
 // Money (js/money.js): one list over the private spending log (js/expenses.js) and the shared bills (js/bills.js).
 const spendCtx = () => ({ view, toast, toastAction, copyText, rerender: renderPanel, openBills: () => openMoney(), moveSplit: () => false });
 const billsCtx = () => ({ view, toast, toastAction, rerender: renderPanel, cats: spend.XCATS, celebrate });
-const moneyCtx = () => ({ view, toast, toastAction, rerender: renderPanel, celebrate });
+const moneyCtx = () => ({ view, toast, toastAction, rerender: renderPanel, celebrate, flip: armFlip, leave: fx.leave });
 function openMoney() { if (guardEdit(openMoney)) return; draft = null; setMode('browse'); view = { kind: 'money', edit: null }; navMap(); renderPanel(); setSheet('full'); setTimeout(() => bills.syncNow(), SLIDE_MS + 60); }
 document.querySelector('.panel').addEventListener('submit', e => {
   if (e.target.matches('[data-mform]')) { e.preventDefault(); if (view.kind === 'money') money.onSubmit(e.target, moneyCtx()); }
@@ -2458,7 +2471,14 @@ document.querySelector('.panel').addEventListener('click', e => {
   const vb = t.closest('[data-visit]');
   if (vb) {
     const p = places.find(x => x.id === vb.dataset.visit); if (!p) return;
-    if (vb.hasAttribute('data-undo')) withUndo(() => { updatePlace(p.id, { visited: true }); renderMap(); renderPanel(); }, `“${shortName(p.name)}” done ✓`);
+    if (vb.hasAttribute('data-undo')) {
+      if (handingOff) return;
+      handingOff = true;
+      fx.leave(vb.closest('.nextcard'), fx.LIFT, 200).then(() => {
+        handingOff = false;
+        withUndo(() => { updatePlace(p.id, { visited: true }); armFlip([p.id]); renderMap(); renderPanel(); }, `“${shortName(p.name)}” done ✓`);
+      });
+    }
     else { updatePlace(p.id, { visited: !p.visited }); toast(p.visited ? 'Unmarked' : 'Marked as visited ✓'); renderMap(); renderPanel(); }
     return;
   }
