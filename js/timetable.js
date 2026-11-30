@@ -1,4 +1,4 @@
-// Timetable (Plan tab → Timetable): each day by the clock. It shows three things together:
+// Days (Plan tab → Days; was "Timetable" + "All days" until 30 Nov 2026): each day by the clock. It shows three things together:
 //   - the day's stops (places with p.day), at the time set on the place (p.time / p.end), or under "Any time";
 //   - your own entries that aren't places ("Grab to the hotel", "Cooking class"), kept here;
 //   - flights and check-in/out from Trip essentials (ess.timeline()), dashed, never on view-only links.
@@ -81,17 +81,23 @@ function dayItems(d, ctx) {
 function cardHTML(it, ctx) {
   const ro = ctx.viewOnly;
   if (it.k === 'stop') {
-    const p = it.p, sub = [it.warn ? `<span class="ttwarn">${esc(it.warn)}</span>` : '', p.visited ? '✓ visited' : '', it.time ? '' : (ro ? '' : 'Tap to set a time'), p.dnote ? esc(p.dnote) : p.note && it.time ? esc(p.note) : ''].filter(Boolean).join(' · ');
-    return `<button type="button" class="ttcard stop${p.visited ? ' visited' : ''}" ${ro ? `data-open="${esc(p.id)}"` : `data-ttstop="${esc(p.id)}"`}>${ctx.dotFor(p)}<span class="tttx"><b>${esc(p.name)}${p.fav ? ' <span class="heart" aria-label="Must-go">♥</span>' : ''}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    const p = it.p, sub = [it.warn ? `<span class="ttwarn">${esc(it.warn)}</span>` : '', p.visited ? '✓ visited' : '', p.dnote ? esc(p.dnote) : p.note ? esc(p.note) : ''].filter(Boolean).join(' · ');
+    return `<button type="button" class="ttcard stop${p.visited ? ' visited' : ''}" data-open="${esc(p.id)}">${ctx.dotFor(p)}<span class="tttx"><b>${esc(p.name)}${p.fav ? ' <span class="heart" aria-label="Must-go">♥</span>' : ''}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   }
   if (it.k === 'entry') {
     const e = it.e;
-    return `<button type="button" class="ttcard entry t-${e.type}" ${ro ? 'disabled' : `data-ttent="${esc(e.id)}"`}>${e.type === 'home' && ctx.stay ? ctx.dotFor(ctx.stay) : ''}<span class="tttx"><span class="tttype">${esc(TYPES[e.type])}</span><b>${esc(e.what)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span></button>`;
+    return `<button type="button" class="ttcard entry t-${e.type}" ${ro ? 'disabled' : `data-ttent="${esc(e.id)}"`}>${e.type === 'home' && ctx.stayFor(e.day).pin ? ctx.dotFor(ctx.stayFor(e.day).pin) : ''}<span class="tttx"><span class="tttype">${esc(TYPES[e.type])}</span><b>${esc(e.what)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span></button>`;
   }
   const x = it.x;
   return `<button type="button" class="ttcard essi" data-ttess><span class="tttx"><span class="tttype">${x.key === 'arrive' || x.key === 'depart' ? 'Flight' : 'Stay'}</span><b>${esc(x.what)}</b><small>${[x.sub ? esc(x.sub) : '', x.time ? '' : 'add the time in Trip essentials'].filter(Boolean).join(' · ') || 'from Trip essentials'}</small></span></button>`;
 }
-const rowHTML = (it, ctx) => `<div class="ttrow k-${it.k}"><span class="tttime">${it.time ? `${it.time}${it.end ? `<small>${it.end}</small>` : ''}` : ''}</span><span class="ttrail"><i></i></span>${cardHTML(it, ctx)}</div>`;
+// Stops: the time column is a button that sets the time ("+ time" when there is none).
+function timeCell(it, ctx) {
+  const t = it.time ? `${it.time}${it.end ? `<small>${it.end}</small>` : ''}` : '';
+  if (it.k !== 'stop' || ctx.viewOnly) return `<span class="tttime">${t}</span>`;
+  return `<button type="button" class="tttime set${t ? '' : ' none'}" data-ttstop="${esc(it.p.id)}" aria-label="${t ? 'Change the time' : 'Set a time'} for ${esc(it.p.name)}">${t || '+ time'}</button>`;
+}
+const rowHTML = (it, ctx, extra = '') => `<div class="ttrow k-${it.k}${extra ? ' hasmv' : ''}">${timeCell(it, ctx)}<span class="ttrail"><i></i></span>${cardHTML(it, ctx)}${extra}</div>`;
 const noteRow = (txt, cls = '') => `<div class="ttrow ttnote ${cls}"><span class="tttime"></span><span class="ttrail"></span><span class="ttmid">${txt}</span></div>`;
 
 function dayHTML(d, ctx) {
@@ -112,28 +118,47 @@ function dayHTML(d, ctx) {
     }
     rows += rowHTML(it, ctx);
   });
-  const anytime = loose.length ? `<div class="ttany"><span class="eyebrow">Any time${loose.some(x => x.k === 'stop') && !ro ? ' · tap a place to give it a time' : ''}</span>${loose.map(it => rowHTML(it, ctx)).join('')}</div>` : '';
+  // Untimed stops keep their place in the day's order; ↑/↓ move them among each other (timed ones follow the clock).
+  const looseStops = loose.filter(x => x.k === 'stop');
+  const mv = it => {
+    if (ro || it.k !== 'stop' || looseStops.length < 2) return '';
+    const j = looseStops.indexOf(it), nm = esc(it.p.name);
+    return `<span class="mv"><button type="button" data-move="${esc(it.p.id)}" data-dir="-1" aria-label="Move ${nm} earlier" ${j ? '' : 'disabled'}>↑</button><button type="button" data-move="${esc(it.p.id)}" data-dir="1" aria-label="Move ${nm} later" ${j < looseStops.length - 1 ? '' : 'disabled'}>↓</button></span>`;
+  };
+  const anytime = loose.length ? `<div class="ttany"><span class="eyebrow">${timed.length ? 'Any time' : 'No times yet'}${looseStops.length && !ro ? ' · tap + time to put it on the clock' : ''}</span>${loose.map(it => rowHTML(it, ctx, mv(it))).join('')}</div>` : '';
+  const span = timed.length ? [...new Set([timed[0].time, timed[timed.length - 1].end || timed[timed.length - 1].time])].join('–') : '';
+  const count = all.length ? `${all.length} ${all.length === 1 ? 'stop' : 'stops'}` : 'empty';
+  const total = all.length > 1 ? ctx.total(d) : '', n = ctx.n;
   return `<section class="ttday${dd.today ? ' today' : ''}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}">
     <div class="dayhead"><span class="dnum">Day ${d}</span>${dd.text ? `<span class="ddate">${esc(dd.text)}${dd.today ? ' · <b>Today</b>' : ''}</span>` : ''}
-      <span class="dcount">${timed.length ? [...new Set([timed[0].time, timed[timed.length - 1].end || timed[timed.length - 1].time])].join('–') : ''}</span></div>
-    ${title ? `<div class="dtitle ro">${esc(title)}</div>` : ''}
-    ${rows ? `<div class="ttlist">${rows}</div>` : `<p class="lnote ttempty">${loose.length ? 'Nothing on the clock yet.' : 'Nothing planned yet.'}</p>`}
+      <span class="dcount">${span ? `${span} · ` : ''}${count}</span></div>
+    ${ro ? (title ? `<div class="dtitle ro">${esc(title)}</div>` : '') : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}
+    ${rows ? `<div class="ttlist">${rows}</div>` : ''}
     ${anytime}
-    ${ro ? '' : `<div class="dayact"><button type="button" class="tchip" data-dayadd="${d}">+ Add places</button><button type="button" class="tchip" data-tthome="${d}">+ Hotel</button><button type="button" class="tchip" data-ttadd="${d}">+ Add something else</button></div>`}
+    ${!rows && !loose.length ? `<div class="dayempty"><b>Nothing planned yet</b><span>${ro ? 'This day is still free.' : 'Pick from your places, or leave it free'}</span>${ro ? '' : `<button type="button" class="btn" data-dayadd="${d}">+ Add places</button>`}</div>` : ''}
+    ${total ? `<p class="daytotal">${all.length} stops · ${total}</p>` : ''}
+    ${ro ? '' : `<div class="dayact" id="dayact-${d}">
+      ${rows || loose.length ? `<button type="button" class="tchip" data-dayadd="${d}">+ Add places</button>` : ''}<button type="button" class="tchip" data-tthome="${d}">+ Hotel</button><button type="button" class="tchip" data-ttadd="${d}">+ Add something else</button>
+      ${all.length > 1 ? `<button type="button" class="tchip" data-dayfocus="${ctx.dayFocus === d ? '' : d}">${ctx.dayFocus === d ? 'Show all days' : 'Show route'}</button>` : ''}
+      ${d > 1 ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d - 1}" aria-label="Swap Day ${d} with Day ${d - 1}">↑ Swap with Day ${d - 1}</button>` : ''}
+      ${d < n ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d + 1}" aria-label="Swap Day ${d} with Day ${d + 1}">↓ Swap with Day ${d + 1}</button>` : ''}
+      <button type="button" class="tclear" data-delday="${d}">Remove day</button></div>`}
   </section>`;
 }
 
 export function body(ctx) {
   const n = ctx.n, ro = ctx.viewOnly;
-  if (!n) return `<div class="empty"><p>No days yet.</p>${ro ? '' : `<p>Add days under <b>All days</b>, then give your stops a time here.</p><p><button type="button" class="btn" data-listmode="days">Open day plans</button></p>`}</div>`;
-  let out = `<div class="daychips" role="group" aria-label="Show a day">
+  let out = ctx.top;
+  if (!n) return out + `<div class="empty"><p>No days yet.</p>${ro ? '' : `<p>Tap <b>+ Add day</b>, then fill each day with <b>+ Add places</b>. Or open any place and choose <b>Plan for → Day 1</b>.</p>`}</div>`;
+  out += `<div class="daychips" role="group" aria-label="Show a day">
     <button type="button" class="dchipbtn" data-dayfocus="" aria-pressed="${!ctx.dayFocus}">All days</button>
     ${Array.from({ length: n }, (_, k) => k + 1).map(d => `<button type="button" class="dchipbtn" data-dayfocus="${d}" aria-pressed="${ctx.dayFocus === d}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}"><i></i>Day ${d}</button>`).join('')}</div>`;
   const off = ctx.essItems.filter(x => { const d = ctx.dayOfIso(x.date); return !d || d > n; });
-  if (ctx.essItems.length && !ctx.hasStart) out += `<p class="lnote">Set when the trip starts (under <b>All days</b>) to put your flights and check-in on the right day.</p>`;
+  if (ctx.essItems.length && !ctx.hasStart) out += `<p class="lnote">Set when the trip starts (above) to put your flights and check-in on the right day.</p>`;
   const days = ctx.dayFocus ? [ctx.dayFocus] : Array.from({ length: n }, (_, k) => k + 1);
   out += `<div class="tt${ctx.columns && days.length > 1 ? ' ttcols' : ''}">${days.map(d => dayHTML(d, ctx)).join('')}</div>`;
   if (ctx.hasStart && off.length && !ctx.dayFocus) out += `<p class="lnote">Not on a trip day: ${off.map(x => `${esc(x.what)} (${esc(ctx.fmtIso(x.date))})`).join(', ')}.</p>`;
+  out += ctx.bottom;
   if (!ro) out += `<p class="lnote">Flights and check-in come from Trip essentials. Times are Chiang Mai time.</p>`;
   return out + sheetHTML(ctx);
 }
@@ -154,9 +179,9 @@ function sheetHTML(ctx) {
     </form></div>`;
   }
   const e = s.id ? entries.find(x => x.id === s.id) : null;
-  const f = e || { what: s.home ? `Back to ${ctx.stayName}` : '', type: s.home ? 'home' : 'move', day: s.day || 1, time: '', end: '', note: '' };
+  const f = e || { what: s.home ? `Back to ${ctx.stayFor(s.day || 1).name}` : '', type: s.home ? 'home' : 'move', day: s.day || 1, time: '', end: '', note: '' };
   return `<div class="qsheet-wrap form spend"><form class="qsheet" data-tform novalidate role="dialog" aria-modal="true" aria-labelledby="t-sheet-t">
-    <div class="qhead"><span class="qt" id="t-sheet-t">${e ? 'Edit timetable entry' : 'Add to the timetable'}</span><button type="button" class="qx" data-tcancel aria-label="Close">×</button></div>
+    <div class="qhead"><span class="qt" id="t-sheet-t">${e ? 'Edit entry' : 'Add to the day'}</span><button type="button" class="qx" data-tcancel aria-label="Close">×</button></div>
     <input class="xin" id="t-what" type="text" maxlength="60" placeholder="What? (e.g. Grab to the hotel)" value="${esc(f.what)}" aria-label="What">
     <div class="qchips wrap" role="radiogroup" aria-label="Kind">${Object.entries(TYPES).map(([k, t]) => `<label><input type="radio" name="t-type" value="${k}"${f.type === k ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>
     <div class="qchips wrap" role="radiogroup" aria-label="Day">${Array.from({ length: Math.max(1, ctx.n) }, (_, k) => k + 1).map(d => `<label><input type="radio" name="t-day" value="${d}"${f.day === d ? ' checked' : ''}><span>Day ${d}</span></label>`).join('')}</div>
@@ -177,7 +202,7 @@ export function onSubmit(form, ctx) {
     return true;
   }
   const pick0 = n => form.querySelector(`[name="${n}"]:checked`)?.value;
-  const what = q('#t-what').value.trim() || (pick0('t-type') === 'home' ? `Back to ${ctx.stayName}` : '');
+  const what = q('#t-what').value.trim() || (pick0('t-type') === 'home' ? `Back to ${ctx.stayFor(+(pick0('t-day') || s.day || 1)).name}` : '');
   if (!what) { ctx.toast('Say what it is first'); q('#t-what').focus(); return true; }
   if (!HHMM.test(time)) { ctx.toast('Give it a start time'); q('#t-time').focus(); return true; }
   const pick = n => form.querySelector(`[name="${n}"]:checked`)?.value;

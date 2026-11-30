@@ -787,7 +787,7 @@ html.theming::view-transition-new(root){z-index:2}
 }
 :root[data-theme="night"] .tab::before{background:color-mix(in srgb,var(--mustard) 78%,var(--card))}
 /* Pastel surfaces keep their paper look at night, like notes pinned on a dark board, so their text goes back to ink. */
-:root[data-theme="night"] :is(.pill[aria-pressed="true"],.tchip[aria-pressed="true"],.tg.edit,.btn.go,.btn.done,.donebtn,.joinhint,.xtotal,.tnote.good,.sortnote,.bseg input:checked + span,.dcard){
+:root[data-theme="night"] :is(.pill[aria-pressed="true"],.tchip[aria-pressed="true"],.tg.edit,.btn.go,.btn.done,.donebtn,.joinhint,.xtotal,.tnote.good,.sortnote,.bseg input:checked + span,.dcard,.staycard){
   --paper:#F4EEDF; --paper-2:#EDE5D1; --card:#FBF7EE; --ink:#3F3A31; --muted:#6B6455; --line:#DDD3BC; --label:#5F7449;
   --sage-dk:#5F7449; --accent-dk:#B86A59; --danger:#B5483A; --ok:#6E8F52; color:var(--ink)}
 :root[data-theme="night"] .paper{opacity:.28}
@@ -1219,3 +1219,32 @@ html.ttwide .app{grid-template-columns:minmax(0,1fr) min(820px,64vw)}
 .xagain{display:flex;flex-direction:column;gap:6px}
 .xagain .eyebrow{margin:0}
 .xagain .tchip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.idea .xsync{border-top:0;padding-top:0}
+
+/* ---------- Days = All days + Timetable (30 Nov 2026) ---------- */
+.ttrow.hasmv{grid-template-columns:44px 14px minmax(0,1fr) auto}
+.ttrow.hasmv .mv{align-self:center;margin-left:4px}
+button.tttime{border:0;background:none;padding:11px 0 0;margin:0;cursor:pointer;color:var(--ink)}
+.ttany button.tttime{padding-top:0;align-self:center}
+button.tttime.none{font:600 12px/1.15 var(--f-body);color:var(--teal);white-space:nowrap}
+button.tttime:hover{text-decoration:underline}
+.ttday .dtitle{margin:0 0 4px}
+
+/* ---------- Money: one list (30 Nov 2026, js/money.js) ---------- */
+.mcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.mcol{display:grid;align-content:start}
+.mcol.owe span{color:var(--danger)}
+.mtotal b{font-size:38px}
+.money .xtotal b i{font-family:var(--f-hand);font-style:normal;font-weight:400;font-size:.62em;margin-right:3px;vertical-align:.12em}
+.mtotal .row{margin-top:10px}
+.mfilter{margin:12px 0 4px}
+.minvite{display:grid;gap:2px;width:100%;text-align:left;margin:12px 0 4px;padding:10px 14px;border:1.6px dashed color-mix(in srgb,var(--ink) 30%,transparent);border-radius:14px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.minvite b{font-family:var(--f-hand);font-weight:400;font-size:17px}
+.minvite span{font-size:13px;color:var(--muted)}
+.mwhere{margin:0;min-height:1.2em}
+
+/* ---------- the stay's place card (30 Nov 2026) ---------- */
+.staycard{display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--c-stay) 30%,var(--card));border:1.5px solid color-mix(in srgb,var(--c-stay) 70%,transparent)}
+.staycard .badge{justify-self:start;font:700 11px/1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;background:var(--c-stay);color:#2E2A24;padding:5px 8px;border-radius:8px}
+.staycard .fine,.staycard .eaddr{margin:0}
+.staycard .row{align-items:center}

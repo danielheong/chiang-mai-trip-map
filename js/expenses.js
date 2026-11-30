@@ -5,7 +5,7 @@
 // Entries are encrypted on the device (AES-GCM, key derived from the code) before upload,
 // and stored under a namespace also derived from the code, so the server holds only
 // scrambled text and never sees the code. Same trip_get/trip_put functions as the pins.
-import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202611292037';
+import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202611302130';
 
 const KEY = 'cm-trip-map-expenses';
 const SET_KEY = 'cm-trip-map-expenses-set';
@@ -77,9 +77,9 @@ function store() {
 }
 function persist() { const ok = store(); schedule(); return ok; }
 export const count = () => items.length;
-const toMYR = x => (x.cur === 'MYR' ? x.amount : x.amount / rate);
-const mine = x => toMYR(x) * (x.shared ? 0.5 : 1);   // my share, in ringgit
-const sum = list => list.reduce((t, x) => t + mine(x), 0);
+export const toMYR = x => (x.cur === 'MYR' ? x.amount : x.amount / rate);
+export const mine = x => toMYR(x) * (x.shared ? 0.5 : 1);   // my share, in ringgit
+export const sum = list => list.reduce((t, x) => t + mine(x), 0);
 const num = (n, dp) => n.toLocaleString('en-MY', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const rm = n => 'RM ' + num(n, 2);
 const money = x => (x.cur === 'MYR' ? rm(x.amount) : '฿' + num(x.amount, x.amount % 1 ? 2 : 0));
@@ -88,94 +88,32 @@ function dayLabel(iso) {
   return iso === today() ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+/* ---------- used by the Money screen (js/money.js) ---------- */
+export const entries = () => items;
+export const myBillRows = () => billRows();
+export const getRate = () => rate;
+export const rateChangedAt = () => rateAt;
+export const getBudget = () => budget;
+export function setRate(r) { if (Math.abs(r - rate) < 1e-9) return; rate = r; rateAt = Date.now(); persist(); }
+export function setBudget(b) { budget = Math.round(b); rateAt = Date.now(); persist(); }
+export const lastCurrency = () => lastCur;
+// Add or replace a private entry (fields as in clean()); returns it or null.
+export function saveEntry(x, prevId) {
+  const prev = prevId ? items.find(y => y.id === prevId) : null;
+  const e = clean({ ...x, id: prev?.id, createdAt: prev?.createdAt, updatedAt: Date.now() });
+  if (!e) return null;
+  items = prev ? items.map(y => (y.id === prev.id ? e : y)) : [...items, e];
+  lastCur = e.cur; persist();
+  return e;
+}
+// Delete a private entry; returns a function that undoes it.
+export function deleteEntry(id) {
+  const x = items.find(y => y.id === id); if (!x) return null;
+  items = items.filter(y => y !== x); const tb = read(TOMB_KEY, {}); tb[x.id] = Date.now(); write(TOMB_KEY, tb); persist();
+  return () => { const t2 = read(TOMB_KEY, {}); delete t2[x.id]; write(TOMB_KEY, t2); items = [...items, { ...x, updatedAt: Date.now() }]; persist(); };
+}
+
 /* ---------- panel ---------- */
-const billRowHTML = x => `
-  <div class="xrow"><button type="button" class="xitem" data-xbills aria-label="${esc(x.what || XCATS[x.cat].label)}, from Shared bills">
-    <span class="xdot" style="background:var(--c-${XCATS[x.cat].c})"></span>
-    <span class="xw"><b>${esc(x.what || XCATS[x.cat].label)}</b><small>shared bill · ${x.bill.paidByMe ? 'you paid' : `${esc(x.bill.other)} paid`}</small></span>
-    <span class="xamt">${money(x)}<small>${x.bill.whole ? 'all yours' : `your part of ${money({ amount: x.bill.full, cur: x.cur })}`}</small></span>
-  </button><span class="xdel xnodel" aria-hidden="true"></span></div>`;
-const rowHTML = (x, view) => x.bill ? billRowHTML(x) : `
-  <div class="xrow${view.edit === x.id ? ' sel' : ''}"><button type="button" class="xitem" data-xedit="${esc(x.id)}" aria-label="Edit ${esc(x.what || XCATS[x.cat].label)}">
-    <span class="xdot" style="background:var(--c-${XCATS[x.cat].c})"></span>
-    <span class="xw"><b>${esc(x.what || XCATS[x.cat].label)}</b><small>${[x.what ? XCATS[x.cat].label : '', x.shared ? 'split in two' : ''].filter(Boolean).join(' · ')}</small></span>
-    <span class="xamt">${x.shared ? rm(mine(x)) : money(x)}${x.shared ? `<small>half of ${money(x)}</small>` : x.cur === 'THB' ? `<small>${rm(toMYR(x))}</small>` : ''}</span>
-  </button><button type="button" class="xdel" data-xdel="${esc(x.id)}" aria-label="Delete ${esc(x.what || XCATS[x.cat].label)}">×</button></div>`;
-
-export function render(head, body, view) {
-  const editing = view.edit ? items.find(x => x.id === view.edit) : null;
-  const fromBills = billRows();
-  const spentItems = [...items.filter(x => !x.plan), ...fromBills], planItems = items.filter(x => x.plan);
-  const spent = sum(spentItems);
-  const hasTHB = items.some(x => x.cur === 'THB') || fromBills.some(x => x.cur === 'THB');
-  head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button>
-    <h2 style="margin-top:6px">My spending <small>${getCode() ? 'private · on your devices' : 'private to this device'}</small></h2>`;
-
-  // Per category: what's spent and what was planned. A plan is "used up" as real spending comes in,
-  // so the projection for a category is whichever is larger.
-  const cats = Object.keys(XCATS).map(k => ({ k, spent: sum(spentItems.filter(x => x.cat === k)), plan: sum(planItems.filter(x => x.cat === k)) }))
-    .filter(c => c.spent > 0 || c.plan > 0).sort((a, b) => Math.max(b.spent, b.plan) - Math.max(a.spent, a.plan));
-  const projected = cats.reduce((t, c) => t + Math.max(c.spent, c.plan), 0);
-  const top = Math.max(1, ...cats.map(c => Math.max(c.spent, c.plan)));
-  const dates = [...new Set(spentItems.map(x => x.date))].sort().reverse();
-  const again = !editing && view.again ? items.find(x => x.id === view.again) : null;   // "Same again": a copy dated today
-  const f = editing || (again ? { ...again, date: today(), plan: false } : { amount: '', cur: lastCur, what: '', cat: 'food', date: today(), shared: false, plan: false });
-  const left = budget - spent, over = budget && projected > budget;
-  const pct = v => Math.min(100, Math.max(0, v / (budget || 1) * 100)).toFixed(1);
-
-  body.innerHTML = `<div class="form spend">
-    <div class="xtotal${budget && left < 0 ? ' over' : ''}"><div class="xtop"><div><span>Spent so far${budget ? ` <em>of ${rm(budget)}</em>` : ''}</span><b>${rm(spent)}</b></div>
-      <button type="button" class="btn primary xaddbtn" data-xadd>+ Add</button></div>
-      ${budget ? `<i class="xbar" role="img" aria-label="${pct(spent)}% of budget spent"><u style="width:${pct(projected)}%"></u><b style="width:${pct(spent)}%"></b></i>
-        <small><strong>${left >= 0 ? `${rm(left)} left` : `${rm(-left)} over budget`}</strong>${planItems.length ? ` · with what's planned: ${rm(projected)} (${over ? `${rm(projected - budget)} over` : `${rm(budget - projected)} spare`})` : ''}</small>` : ''}
-      <small>${spentItems.length ? `${spentItems.length} ${spentItems.length === 1 ? 'entry' : 'entries'}${fromBills.length ? `, ${rm(sum(fromBills))} from shared bills` : ''}` : 'Nothing spent yet'}${!budget && planItems.length ? ` · planned total ${rm(projected)}` : ''}${hasTHB ? ` · baht at ${num(rate, 2)} per RM` : ''}</small></div>
-    ${cats.length > 1 || planItems.length ? `<div class="xcats">${cats.map(c => `<div class="xcat"><span>${XCATS[c.k].label}</span><i>${c.plan ? `<u style="width:${(c.plan / top * 100).toFixed(1)}%"></u>` : ''}<b style="width:${c.spent ? Math.max(3, c.spent / top * 100).toFixed(1) : 0}%;background:var(--c-${XCATS[c.k].c})"></b></i><em>${rm(c.spent)}${c.plan ? `<small> / ${num(c.plan, 0)} planned</small>` : ''}</em></div>`).join('')}</div>` : ''}
-
-
-    ${dates.map(d => {
-      const rows = spentItems.filter(x => x.date === d).sort((a, b) => b.createdAt - a.createdAt);
-      return `<div class="group"><h3>${dayLabel(d)} <span>${rm(sum(rows))}</span></h3>${rows.map(x => rowHTML(x, view)).join('')}</div>`;
-    }).join('')}
-    ${planItems.length ? `<div class="group xplan"><h3>Planned <span>${rm(sum(planItems))}</span></h3>
-      <p class="fine">Estimates. Each one is replaced by real spending in the same category as you log it.</p>
-      ${[...planItems].sort((a, b) => mine(b) - mine(a)).map(x => rowHTML(x, view)).join('')}</div>` : ''}
-
-    <div class="xset">
-      <label class="xrate"><span>Trip budget RM</span><input class="xin" id="x-budget" type="text" inputmode="decimal" value="${budget ? num(budget, 0) : ''}" placeholder="none" aria-label="Trip budget in ringgit"></label>
-      <label class="xrate"><span>฿ per RM 1</span><input class="xin" id="x-rate" type="text" inputmode="decimal" value="${num(rate, 2)}" aria-label="Baht per ringgit"></label>
-      ${items.length || fromBills.length ? '<button type="button" class="btn ghost" data-xcsv>Save as spreadsheet (CSV)</button>' : ''}
-    </div>
-    ${syncHTML()}
-    <p class="fine">Your spending is never shared with the trip code, the pins Export file or view-only maps.${getCode() ? '' : ' Right now it is only on this device, so save a CSV now and then as a backup.'}</p>
-  </div>${view.adding || editing ? sheetHTML(f, editing, recent()) : ''}`;
-}
-// The last few different things you logged, for one-tap "same again" in the add sheet.
-function recent() {
-  const seen = new Set(), out = [];
-  for (const x of [...items].filter(x => !x.plan).sort((a, b) => b.createdAt - a.createdAt)) {
-    const k = `${x.what.toLowerCase()}|${x.amount}|${x.cur}|${x.cat}`; if (seen.has(k)) continue;
-    seen.add(k); out.push(x); if (out.length === 4) break;
-  }
-  return out;
-}
-// Adding or editing happens in a sheet over the page (app.js lifts .qsheet-wrap out of the list so it covers the panel):
-// amount first with the number keyboard, currency and category one tap each, today's date already set.
-function sheetHTML(f, editing, recents = []) {
-  return `<div class="qsheet-wrap form spend"><form class="qsheet xadd" data-xform novalidate role="dialog" aria-modal="true" aria-labelledby="x-sheet-t">
-    <div class="qhead"><span class="qt" id="x-sheet-t">${editing ? 'Edit entry' : 'Add spending'}</span><button type="button" class="qx" data-xcancel aria-label="Close">×</button></div>
-    ${!editing && recents.length ? `<div class="xagain"><span class="eyebrow">Same again</span><div class="qchips wrap">${recents.map(x => `<button type="button" class="tchip" data-xagain="${esc(x.id)}">${esc(x.what || XCATS[x.cat].label)} · ${money(x)}</button>`).join('')}</div></div>` : ''}
-    <div class="qamt"><input class="xin qbig" id="x-amount" type="text" inputmode="decimal" placeholder="0" value="${esc(f.amount)}" aria-label="Amount" autocomplete="off">
-      <div class="qchips" role="radiogroup" aria-label="Currency">${[['THB', '฿ Baht'], ['MYR', 'RM']].map(([v, t]) => `<label><input type="radio" name="x-cur" value="${v}"${f.cur === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
-    <div class="qchips wrap" role="radiogroup" aria-label="Category">${Object.keys(XCATS).map(k => `<label><input type="radio" name="x-cat" value="${k}"${f.cat === k ? ' checked' : ''}><span>${XCATS[k].label}</span></label>`).join('')}</div>
-    <input class="xin" id="x-what" type="text" placeholder="What was it? (optional)" value="${esc(f.what)}" maxlength="80" aria-label="What was it">
-    <label class="qdate"><span>Date</span><input class="xin" id="x-date" type="date" value="${esc(f.date)}"></label>
-    <label class="xchk"><input type="checkbox" id="x-plan"${f.plan ? ' checked' : ''}><span>Planned, not spent yet <small>an estimate for the budget</small></span></label>
-    <label class="xchk xsplit"><input type="checkbox" id="x-shared"${f.shared ? ' checked' : ''}><span>Split in two <small>type the full amount, half counts as yours</small></span></label>
-    <div class="row qbtns"><button type="button" class="btn ghost" data-xcancel>Cancel</button><button type="submit" class="btn primary">${editing ? 'Save changes' : 'Add'}</button></div>
-    ${editing ? `<p class="fine"><button type="button" class="linkbtn sm" data-xagain="${esc(editing.id)}">Same again today</button> adds a copy of this, dated today.</p>` : ''}
-    ${editing ? '' : '<p class="fine">Want to track who owes who? <button type="button" class="linkbtn sm" data-xbills>Add it in Shared bills</button> instead, and your part shows up here.</p>'}
-  </form></div>`;
-}
 // What this device's person spent on one day, for the end-of-day recap ('' when nothing).
 export function spentOn(iso) {
   const list = [...items.filter(x => !x.plan), ...billRows()].filter(x => x.date === iso);
@@ -267,7 +205,7 @@ export function onChange(t, ctx) {
   return true;
 }
 
-function downloadCSV() {
+export function downloadCSV() {
   const q = s => `"${String(s).replace(/"/g, '""')}"`;
   const rows = [...items, ...billRows()].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
     .map(x => [x.date, q(x.what), q(XCATS[x.cat].label), x.plan ? 'Planned' : x.bill ? 'Shared bill (my part)' : 'Spent', x.amount.toFixed(2), x.cur, x.shared ? 'yes' : 'no', mine(x).toFixed(2)].join(','));
@@ -300,6 +238,7 @@ function statusHTML() {
   const t = status.state === 'ok' ? 'Up to date on your devices' : status.state === 'syncing' ? 'Syncing…' : status.state === 'error' ? esc(status.msg) : 'Waiting to sync';
   return `<b class="xst ${status.state}"></b>${t}`;
 }
+export const linkCode = c => setCode(c);
 function setCode(c) {
   const n = normCode(c);
   if (n.length < 20 || !canSync()) return false;
@@ -417,19 +356,19 @@ function addPrefill(code) {
   } catch { return 0; }
 }
 
-function syncHTML() {
+export function syncHTML() {
   if (!canSync()) return '';
   if (!getCode()) return `<div class="xsync">
-    <span class="l">On my other devices</span>
-    <p class="fine">See this log on your phone and laptop. It uses its own secret code, separate from the trip code, and entries are encrypted before they leave this device.</p>
+    <span class="l golabel">My spending on my devices</span>
+    <p class="fine">See your private spending on your phone and laptop. It uses its own secret code, separate from the trip code, and entries are encrypted before they leave this device.</p>
     <div class="row"><button type="button" class="btn" data-xnewcode>Turn on private sync</button></div>
     <div class="xline xjoin"><input class="xin" id="x-code" type="text" placeholder="Or paste a spending code, link or pre-fill code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Spending code, link or pre-fill code"><button type="button" class="btn ghost" data-xjoin>Link</button></div>
   </div>`;
   return `<div class="xsync">
-    <span class="l">On my other devices</span>
+    <span class="l golabel">My spending on my devices</span>
     <p class="xstline" id="x-syncst">${statusHTML()}</p>
-    <p class="fine">To add your phone or laptop, open the private link there, or paste the code into its Spend panel. Keep both to yourself: anyone who has them can read this log. This is not your trip code.</p>
-    <div class="row"><button type="button" class="btn" data-xcopy="link">Copy private link</button><button type="button" class="btn ghost" data-xcopy="code">Copy code</button><button type="button" class="btn ghost" data-xsyncnow>Sync now</button></div>
+    <p class="fine">Linked by its own secret code (not the trip code), and encrypted before it leaves this device. “Copy link for my device” above already includes it.</p>
+    <div class="row"><button type="button" class="btn ghost" data-xcopy="code">Copy spending code</button><button type="button" class="btn ghost" data-xsyncnow>Sync now</button></div>
     <div class="row"><button type="button" class="btn ghost" data-xunlink>Stop syncing on this device</button></div>
   </div>`;
 }

@@ -7,7 +7,7 @@
 // Sync: every bill is encrypted in the browser with a key derived from the trip code and
 // stored under a separate, derived namespace. So devices with the trip code share the bills,
 // the server can't read them, and view-only links never include them.
-import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202611292037';
+import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202611302130';
 
 const KEY = 'cm-trip-map-bills';
 const SET_KEY = 'cm-trip-map-bills-set';       // { names: [a, b], rate, updatedAt }
@@ -81,11 +81,11 @@ function fixMe() {
   if (saved === set.names[other].toLowerCase()) setMe(other); else setMe(me);   // else: the name was edited
 }
 
-const hasNames = () => !!(set.names[0] && set.names[1]);
-const shareOf = (b, i) => (i === 0 ? b.share0 : r2(b.amount - b.share0));
+export const hasNames = () => !!(set.names[0] && set.names[1]);
+export const shareOf = (b, i) => (i === 0 ? b.share0 : r2(b.amount - b.share0));
 const thb = (v, cur) => (cur === 'MYR' ? v * set.rate : v);
 // Positive: person 1 owes person 0. Negative: the other way round.
-function balance() {
+export function balance() {
   let bal = 0;
   for (const b of items) {
     const a = thb(b.amount, b.cur);
@@ -113,6 +113,39 @@ export function addMine(list) {
   return fresh.length;
 }
 
+/* ---------- used by the Money screen (js/money.js) ---------- */
+export const rows = () => items;
+export const names = () => set.names;
+export const meIdx = () => me;
+export const getRate = () => set.rate;
+export const rateAt = () => set.updatedAt;
+export function setRate(r) { if (Math.abs(r - set.rate) < 1e-9) return; set = { ...set, rate: r, updatedAt: Date.now() }; persist(); }
+export const splitLabel = b => splitText(b);
+// Add or replace a bill (fields as in clean()); returns the saved bill or null.
+export function saveBill(x, prevId) {
+  const prev = prevId ? items.find(b => b.id === prevId) : null;
+  const b = clean({ ...x, id: prev?.id, createdAt: prev?.createdAt, updatedAt: Date.now() });
+  if (!b) return null;
+  items = prev ? items.map(y => (y.id === prev.id ? b : y)) : [...items, b];
+  lastCur = b.cur; persist();
+  return b;
+}
+// Delete a bill; returns a function that undoes it.
+export function deleteBill(id) {
+  const b = items.find(y => y.id === id); if (!b) return null;
+  items = items.filter(y => y !== b); const tb = read(TOMB_KEY, {}); tb[b.id] = Date.now(); write(TOMB_KEY, tb); persist();
+  return () => { const t2 = read(TOMB_KEY, {}); delete t2[b.id]; write(TOMB_KEY, t2); items = [...items, { ...b, updatedAt: Date.now() }]; persist(); };
+}
+// Record the settle-up payment; returns the amount settled (0 if already square).
+export function settleNow() {
+  const bal = balance(), amt = r2(Math.abs(bal));
+  if (amt < 0.5) return 0;
+  items = [...items, clean({ kind: 'settle', amount: amt, cur: 'THB', payer: bal > 0 ? 1 : 0, date: today(), updatedAt: Date.now() })];
+  persist();
+  return amt;
+}
+export { countDown, syncNote as billsSyncNote };
+
 /* ---------- panel ---------- */
 const who = i => `${esc(set.names[i])}${i === me ? ' <small>(you)</small>' : ''}`;
 function dayLabel(iso) {
@@ -125,13 +158,13 @@ function splitText(b) {
   return `all ${esc(set.names[b.split === 'p0' ? 0 : 1])}’s`;
 }
 function syncNote() {
-  if (!isConfigured() || !getCode()) return 'Only on this device for now. Link your trip code under Sync devices so you both see the same bills.';
+  if (!isConfigured() || !getCode()) return 'Only on this device for now. Link your trip code under Trip → Devices &amp; sharing so you both see the same bills.';
   if (!globalThis.crypto?.subtle) return 'Only on this device (this browser can’t encrypt bills for syncing).';
   const st = status.state === 'error' ? esc(status.msg) : status.state === 'syncing' ? 'Syncing…' : 'Up to date.';
   return `<span id="b-syncst">${st}</span> Encrypted and shared with devices on your trip code. Never on view-only links.`;
 }
 
-function setupHTML(view) {
+export function setupHTML(view) {
   const first = !hasNames();
   if (first && !view.setup) return `<div class="form spend bills"><div class="bintro">
     <svg viewBox="0 0 86 62" aria-hidden="true"><ellipse cx="43" cy="56" rx="34" ry="4" fill="currentColor" opacity=".12"/><rect x="14" y="20" width="26" height="30" rx="5" fill="#F3D58A" stroke="#4A4036" stroke-width="1.6"/><rect x="46" y="20" width="26" height="30" rx="5" fill="#A9D3CF" stroke="#4A4036" stroke-width="1.6"/><path d="M20 20c0-8 14-8 14 0M52 20c0-8 14-8 14 0" fill="none" stroke="#4A4036" stroke-width="1.6"/><circle cx="43" cy="13" r="6.5" fill="#F08A3C" stroke="#4A4036" stroke-width="1.4"/><path d="M41.2 9.6v6.8M41.2 9.6h2.4a1.6 1.6 0 0 1 0 3.3h-2.4 2.7a1.7 1.7 0 0 1 0 3.5h-2.7M43 8.4v1.2M43 16.4v1.2" fill="none" stroke="#4A4036" stroke-width="1"/></svg>
@@ -148,7 +181,7 @@ function setupHTML(view) {
     ${first ? `<p class="fine">${syncNote()}</p>` : ''}
   </form>`;
 }
-function pickHTML() {
+export function pickHTML() {
   const switching = me != null;
   return `<div class="form spend bills">
     <div class="tnote"><b>Who’s using this device?</b>
@@ -158,96 +191,6 @@ function pickHTML() {
     <div class="bpick">${[0, 1].map(i => `<button type="button" class="btn${i === me ? ' primary' : ''}" data-bme="${i}">I’m ${esc(set.names[i])}</button>`).join('')}</div>
     ${switching ? '<div class="row"><button type="button" class="btn ghost" data-bcancel>Cancel</button></div>' : ''}
   </div>`;
-}
-
-function rowHTML(b, view, cats) {
-  const cat = cats[b.cat] || cats.misc;
-  if (b.kind === 'settle') {
-    return `<div class="xrow"><div class="xitem bsettle"><span class="xdot"></span>
-      <span class="xw"><b>${esc(set.names[b.payer])} paid ${esc(set.names[1 - b.payer])} back</b><small>settled up</small></span>
-      <span class="xamt">${money(b.amount, b.cur)}</span></div>
-      <button type="button" class="xdel" data-bdel="${esc(b.id)}" aria-label="Delete this payback">×</button></div>`;
-  }
-  const label = b.what || cat.label, mineAmt = shareOf(b, me);
-  return `<div class="xrow${view.edit === b.id ? ' sel' : ''}"><button type="button" class="xitem" data-bedit="${esc(b.id)}" aria-label="Edit ${esc(label)}">
-    <span class="xdot" style="background:var(--c-${cat.c})"></span>
-    <span class="xw"><b>${esc(label)}</b><small>${b.payer === me ? 'You' : esc(set.names[b.payer])} paid · ${splitText(b)}</small></span>
-    <span class="xamt">${money(b.amount, b.cur)}<small>your share ${money(mineAmt, b.cur)}</small></span>
-  </button><button type="button" class="xdel" data-bdel="${esc(b.id)}" aria-label="Delete ${esc(label)}">×</button></div>`;
-}
-
-export function render(head, body, view, ctx) {
-  const cats = ctx.cats;
-  head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button>
-    <div class="ptitle" style="margin-top:6px"><h2>Shared bills</h2>${me != null && hasNames() ? `<button type="button" class="bwho" data-bwho aria-label="You are ${esc(set.names[me])}. Change who uses this device">You: ${esc(set.names[me])}</button>` : ''}</div>`;
-  if (!hasNames() || view.names) { body.innerHTML = setupHTML(view); return; }
-  if (me == null || view.pick) { body.innerHTML = pickHTML(); return; }
-
-  const other = 1 - me, bal = balance(), mineBal = me === 0 ? bal : -bal, square = Math.abs(mineBal) < 0.5;
-  const bills = items.filter(b => b.kind === 'bill');
-  const paid = i => bills.filter(b => b.payer === i).reduce((t, b) => t + thb(b.amount, b.cur), 0);
-  const shareSum = i => bills.reduce((t, b) => t + thb(shareOf(b, i), b.cur), 0);
-  const editing = view.edit ? bills.find(b => b.id === view.edit) : null;
-  const again = !editing && view.again ? bills.find(b => b.id === view.again) : null;   // "Same again": a copy dated today
-  const f = editing || (again ? { ...again, date: today() } : { amount: '', cur: lastCur, what: '', cat: 'food', date: today(), payer: me, split: 'even', share0: '' });
-  const recents = []; { const seen = new Set(); for (const b of [...bills].sort((a, b) => b.createdAt - a.createdAt)) { const k = `${b.what.toLowerCase()}|${b.amount}|${b.cur}|${b.payer}`; if (!seen.has(k) && recents.length < 4) { seen.add(k); recents.push(b); } } }
-  const dates = [...new Set(items.map(b => b.date))].sort().reverse();
-
-  body.innerHTML = `<div class="form spend bills">
-    <div class="xtotal${square ? '' : mineBal < 0 ? ' owe' : ''}">
-      <span>${square ? 'All square' : mineBal > 0 ? `${esc(set.names[other])} owes you` : `You owe ${esc(set.names[other])}`}</span>
-      <b><i>฿</i>${square ? '0' : num(Math.round(Math.abs(mineBal)), 0)}</b>
-      ${square ? '' : `<small>about ${rm(Math.abs(mineBal) / set.rate)}</small>`}
-      ${bills.length ? `<small>You paid ${baht(Math.round(paid(me)))} · ${esc(set.names[other])} paid ${baht(Math.round(paid(other)))}</small>` : '<small>No bills yet.</small>'}
-      ${!square && view.settle
-        ? `<div class="row bsettlerow"><span>Record that ${mineBal > 0 ? `${esc(set.names[other])} paid you` : `you paid ${esc(set.names[other])}`} ${baht(r2(Math.abs(mineBal)))}?</span><button type="button" class="btn primary" data-bsettleyes>Yes, settled</button><button type="button" class="btn ghost" data-bcancel>Not yet</button></div>`
-        : `<div class="row"><button type="button" class="btn primary" data-badd>+ Add bill</button>${square ? '' : '<button type="button" class="btn" data-bsettle>Settle up</button>'}</div>`}
-    </div>
-
-
-    ${dates.map(d => {
-      const rows = items.filter(b => b.date === d).sort((a, b) => b.createdAt - a.createdAt);
-      const tot = rows.filter(b => b.kind === 'bill').reduce((t, b) => t + thb(b.amount, b.cur), 0);
-      return `<div class="group"><h3>${dayLabel(d)} <span>${tot ? baht(Math.round(tot)) : ''}</span></h3>${rows.map(b => rowHTML(b, view, cats)).join('')}</div>`;
-    }).join('')}
-
-    ${bills.length ? `<div class="bsum"><span class="eyebrow">Each person’s share so far</span>
-      <p><b>${esc(set.names[me])} (you)</b> ${baht(Math.round(shareSum(me)))} <small>about ${rm(shareSum(me) / set.rate)}</small></p>
-      <p><b>${esc(set.names[other])}</b> ${baht(Math.round(shareSum(other)))} <small>about ${rm(shareSum(other) / set.rate)}</small></p>
-      <p class="fine">Your share is added to your private Spending on this device automatically.</p></div>` : ''}
-
-    <div class="xset">
-      <label class="xrate"><span>฿ per RM 1</span><input class="xin" id="b-rate" type="text" inputmode="decimal" value="${num(set.rate, 2)}" aria-label="Baht per ringgit, for the rough conversion"></label>
-      <button type="button" class="linkbtn" data-bnames>Change names</button>
-    </div>
-    <p class="fine">${syncNote()}</p>
-  </div>${view.adding || editing ? billSheetHTML(f, editing, cats, other, recents) : ''}`;
-}
-// Adding or editing a bill happens in a sheet over the page, like Spending (app.js lifts it over the panel).
-function billSheetHTML(f, editing, cats, other, recents = []) {
-  return `<div class="qsheet-wrap form spend bills"><form class="qsheet xadd" data-bform novalidate role="dialog" aria-modal="true" aria-labelledby="b-sheet-t">
-    <div class="qhead"><span class="qt" id="b-sheet-t">${editing ? 'Edit bill' : 'Add a bill'}</span><button type="button" class="qx" data-bcancel aria-label="Close">×</button></div>
-    ${!editing && recents.length ? `<div class="xagain"><span class="eyebrow">Same again</span><div class="qchips wrap">${recents.map(b => `<button type="button" class="tchip" data-bagain="${esc(b.id)}">${esc(b.what || cats[b.cat]?.label || 'Bill')} · ${money(b.amount, b.cur)}</button>`).join('')}</div></div>` : ''}
-    <div class="qamt"><input class="xin qbig" id="b-amount" type="text" inputmode="decimal" placeholder="0" value="${esc(f.amount)}" aria-label="Full amount of the bill" autocomplete="off">
-      <div class="qchips" role="radiogroup" aria-label="Currency">${[['THB', '฿ Baht'], ['MYR', 'RM']].map(([v, t]) => `<label><input type="radio" name="b-cur" value="${v}"${f.cur === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
-    <input class="xin" id="b-what" type="text" placeholder="What was it? e.g. dinner at Huen Phen" value="${esc(f.what)}" maxlength="80" aria-label="What was it">
-    <fieldset class="bseg"><legend class="l">Who paid?</legend>
-      ${[me, other].map(i => `<label><input type="radio" name="b-payer" value="${i}"${f.payer === i ? ' checked' : ''}><span>${who(i)}</span></label>`).join('')}
-    </fieldset>
-    <div><label class="l" for="b-split">How is it split?</label>
-      <select class="xin" id="b-split">
-        <option value="even"${f.split === 'even' ? ' selected' : ''}>Split evenly</option>
-        <option value="p${me}"${f.split === 'p' + me ? ' selected' : ''}>All mine (${esc(set.names[me])})</option>
-        <option value="p${other}"${f.split === 'p' + other ? ' selected' : ''}>All ${esc(set.names[other])}’s</option>
-        <option value="exact"${f.split === 'exact' ? ' selected' : ''}>Exact amounts</option>
-      </select></div>
-    <div class="bexact" id="b-exact"${f.split === 'exact' ? '' : ' hidden'}><label class="l" for="b-share">My part (${esc(set.names[me])}) <small class="opt">${esc(set.names[other])} gets the rest</small></label>
-      <input class="xin" id="b-share" type="text" inputmode="decimal" placeholder="e.g. 180" value="${f.split === 'exact' ? esc(shareOf(f, me)) : ''}" autocomplete="off"></div>
-    <div class="qchips wrap" role="radiogroup" aria-label="Category">${Object.keys(cats).map(k => `<label><input type="radio" name="b-cat" value="${k}"${f.cat === k ? ' checked' : ''}><span>${cats[k].label}</span></label>`).join('')}</div>
-    <label class="qdate"><span>Date</span><input class="xin" id="b-date" type="date" value="${esc(f.date)}"></label>
-    <div class="row qbtns"><button type="button" class="btn ghost" data-bcancel>Cancel</button><button type="submit" class="btn primary">${editing ? 'Save changes' : 'Add bill'}</button></div>
-    ${editing ? `<p class="fine"><button type="button" class="linkbtn sm" data-bagain="${esc(editing.id)}">Same again today</button> adds a copy of this bill, dated today.</p>` : ''}
-  </form></div>`;
 }
 
 /* ---------- events ---------- */

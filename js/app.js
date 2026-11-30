@@ -2,16 +2,26 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611292037';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611292037';
-import * as sync from './sync.js?v=202611292037';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611292037';
-import * as spend from './expenses.js?v=202611292037';
-import * as ess from './essentials.js?v=202611292037';
-import * as bills from './bills.js?v=202611292037';
-import * as tt from './timetable.js?v=202611292037';
-import * as photos from './photos.js?v=202611292037';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611292037';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611302130';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611302130';
+import * as sync from './sync.js?v=202611302130';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611302130';
+import * as spend from './expenses.js?v=202611302130';
+import * as ess from './essentials.js?v=202611302130';
+import * as bills from './bills.js?v=202611302130';
+import * as tt from './timetable.js?v=202611302130';
+import * as money from './money.js?v=202611302130';
+import * as photos from './photos.js?v=202611302130';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611302130';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202611302130';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202611302130';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202611302130';
+import * as tidy from './maptidy.js?v=202611302130';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202611302130';
+import * as tr from './transit.js?v=202611302130';
+import * as off from './offline.js?v=202611302130';
+import { offlineHTML, saveOffline } from './offline.js?v=202611302130';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202611302130';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -19,39 +29,6 @@ const STORAGE_KEY = 'cm-trip-map-places';
 const SEEDED_KEY = 'cm-trip-map-seeded';
 
 /* ---------- small helpers ---------- */
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const col = c => `var(--c-${c})`;
-const artSVG = (c, cls = '') => `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${(CATS[c] || CATS.other).art}</g></svg>`;
-const dotHTML = c => `<span class="dot" style="background:${col(c)}">${artSVG(c)}</span>`;
-// A pin can override its category icon (p.icon): any category icon or an extra one.
-const ICONS = { ...Object.fromEntries(Object.keys(CATS).map(c => [c, { label: CATS[c].short || CATS[c].label, art: CATS[c].art }])), ...EXTRA_ICONS };
-const artOf = p => (p && p.icon && ICONS[p.icon] ? ICONS[p.icon].art : (CATS[p?.cat] || CATS.other).art);
-const svgArt = (art, cls = '') => `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${art}</g></svg>`;
-// The place's photo when it has one (round, where the painted icon goes), otherwise the painted icon.
-const dotFor = p => { const ph = p.id && p.photoAt ? photos.url(p.copyOf || p.id, p.photoAt) : ''; return ph ? `<span class="dot ph"><img src="${ph}" alt="" decoding="async"></span>` : `<span class="dot" style="background:${col(p.cat)}">${svgArt(artOf(p))}</span>`; };
-const PRICE = ['', '฿', '฿฿', '฿฿฿', '฿฿฿฿'];
-const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-// Open/closed in Chiang Mai time (UTC+7), from the hours you entered.
-function openStatus(p) {
-  const h = p.hours; if (!h) return null;
-  const now = new Date(Date.now() + 7 * 3600e3), dow = now.getUTCDay(), mins = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const toM = t => t ? +t.slice(0, 2) * 60 + +t.slice(3) : null;
-  const o = toM(h.open), c = toM(h.close);
-  if (h.closed.includes(dow) && !(o != null && c != null && c < o && mins < c)) return { open: false, text: 'Closed today' };
-  if (o == null || c == null) return h.closed.length ? { open: null, text: `Closed ${h.closed.map(d => DAYNAMES[d]).join(', ')}` } : null;
-  const open = c > o ? mins >= o && mins < c : mins >= o || mins < c;
-  if (open) { const left = (c - mins + 1440) % 1440; return { open: true, text: left <= 60 ? `Open · closes soon (${h.close})` : `Open now · until ${h.close}` }; }
-  return { open: false, text: `Closed · opens ${h.open}` };
-}
-const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const isMobile = () => window.matchMedia('(max-width:860px)').matches;
-function km(a, b) {
-  const R = 6371, r = x => x * Math.PI / 180;
-  const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
 // Day / night look. 'auto' follows the phone or computer setting. Applied first in index.html (no flash).
 const THEME_KEY = 'cm-trip-map-theme';
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
@@ -95,14 +72,14 @@ if (viewOnly) document.documentElement.classList.add('viewonly');
 tt.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
 photos.init({ wanted: () => roots().map(p => ({ id: p.id, at: p.photoAt })), onChange: () => { renderPanel(); } });
 const syncPhotos = () => { if (!viewOnly) photos.syncNow(roots().map(p => ({ id: p.id, at: p.photoAt }))); };
-const PLAN_MODES = ['today', 'days', 'time'];
+const PLAN_MODES = ['today', 'days'];
 const isPlanMode = m => PLAN_MODES.includes(m);
 let mode = 'browse';            // browse | adding
 let view = { kind: 'list' };    // list | edit | preview {item}
 let draft = null;
 let filters = new Set(CAT_KEYS);
 let tagFilter = new Set();      // lower-cased tags; empty = show all
-let listMode = 'type';          // today | type | near | days | time (timetable)
+let listMode = 'type';          // today | type | near | days (each day by the clock, js/timetable.js)
 let filtersOpen = false;
 let hideVisited = false;
 let favOnly = false;            // Filter → Must-go only
@@ -280,6 +257,14 @@ const decorLayer = L.layerGroup().addTo(map);
 const ideaLayer = L.layerGroup().addTo(map);
 const pinLayer = L.layerGroup().addTo(map);
 const mapEl = $('#map');
+tidy.setup(map, mapEl, () => view.kind === 'detail' ? view.id : null);
+tr.setup(map, mapEl, {
+  canOpen: () => mode === 'browse',
+  open: item => openPreview(item, false),
+  picked: () => view.kind === 'preview' && view.item.source === 'transit' ? view.item : null,
+  onToggle: () => syncLayersBtn(),
+  toast: m => toast(m),
+});
 const updateIdeaNames = () => {
   const z = map.getZoom();
   mapEl.classList.toggle('hide-idea-names', z < 14);
@@ -343,7 +328,7 @@ function pinIcon(p, extra = '') {
   return L.divIcon({
     className: `pinicon${sel}${p.fav ? ' fav' : ''}${p.visited ? ' visited' : ''}${fxPin && fxPin.id === p.id ? ' fx-' + fxPin.kind : ''}${extra}`,
     iconSize: [48, 48], iconAnchor: [24, 44],
-    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || listMode === 'time' || dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
+    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
   });
 }
 function ideaIcon(i) {
@@ -404,7 +389,7 @@ function renderMap() {
   }
   bounceId = null; fxPin = null;
   renderRoute();
-  renderTransit();
+  tr.renderTransit();
   setTimeout(declutterLabels, 0);
 }
 
@@ -420,148 +405,18 @@ function navMap() {
   navMapT = setTimeout(renderMap, calmMotion() ? 0 : SLIDE_MS + 60);
 }
 
-/* ---------- getting around: transport layer ---------- */
-// Off by default. Hubs (airport, train, bus terminals) show at any zoom, taxi stands from
-// zoom 14, and individual bus stops only as tiny dots from zoom 15, so the map stays calm.
-// Data: data/transit.json, a snapshot of OpenStreetMap.
-let showTransit = false, transit = null;
-const transitLayer = L.layerGroup().addTo(map);
-const TR_GLYPH = {
-  plane: '<path d="M21 3 3 10.5l6.5 2.6L12 20l3-5 4.5 1.5z" fill="currentColor"/>',
-  train: '<rect x="6" y="3.5" width="12" height="13" rx="3" fill="currentColor"/><path d="M8.5 20 10 17M15.5 20 14 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="8.2" y="6" width="7.6" height="4" rx="1" fill="#fff"/><circle cx="9.3" cy="13.3" r="1" fill="#fff"/><circle cx="14.7" cy="13.3" r="1" fill="#fff"/>',
-  bus: '<rect x="4.5" y="4" width="15" height="13" rx="2.5" fill="currentColor"/><rect x="6.5" y="6.5" width="11" height="4.5" rx="1" fill="#fff"/><circle cx="8.2" cy="18" r="1.7" fill="currentColor"/><circle cx="15.8" cy="18" r="1.7" fill="currentColor"/><circle cx="7.8" cy="13.8" r=".9" fill="#fff"/><circle cx="16.2" cy="13.8" r=".9" fill="#fff"/>',
-  songthaew: '<path d="M3.5 16V9.5L6.5 6H11v10z" fill="currentColor"/><rect x="11" y="5" width="9.5" height="11" rx="1.2" fill="currentColor"/><rect x="12.5" y="7.5" width="6.5" height="3.2" fill="#fff"/><circle cx="7.5" cy="17.5" r="1.8" fill="currentColor"/><circle cx="16.5" cy="17.5" r="1.8" fill="currentColor"/>',
-  taxi: '<path d="M5 15.5 6.6 10a2 2 0 0 1 1.9-1.4h7a2 2 0 0 1 1.9 1.4L19 15.5V18H5z" fill="currentColor"/><rect x="10" y="5.5" width="4" height="2.4" rx=".6" fill="currentColor"/><circle cx="8" cy="18.3" r="1.6" fill="currentColor"/><circle cx="16" cy="18.3" r="1.6" fill="currentColor"/>',
-};
-const trGlyph = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${TR_GLYPH[k] || TR_GLYPH.bus}</svg>`;
-const KIND_LABEL = { plane: 'Airport', train: 'Train station', bus: 'Bus terminal', songthaew: 'Songthaew stand', taxi: 'Taxi stand', stop: 'Bus stop' };
-function trOpen(kind, name, lat, lng, blurb) {
-  if (mode !== 'browse') return;
-  openPreview({ name, cat: 'other', icon: kind === 'songthaew' ? 'songthaew' : null, lat, lng, exact: true, source: 'transit', trKind: kind, area: KIND_LABEL[kind], blurb }, false);
-}
-function renderTransit() {
-  transitLayer.clearLayers();
-  $('#trLegend').hidden = !showTransit || !transit;
-  if (!showTransit || !transit) return;
-  const z = map.getZoom();
-  mapEl.classList.toggle('hide-tr-names', z < 13);
-  $('#trLegend').classList.toggle('zoomhint', z < 15);
-  // The one you tapped is highlighted and keeps its name showing.
-  const picked = view.kind === 'preview' && view.item.source === 'transit' ? view.item : null;
-  const isSel = (lat, lng) => picked && picked.lat === lat && picked.lng === lng ? ' sel' : '';
-  for (const h of transit.hubs) {
-    L.marker([h.lat, h.lng], { title: h.name, zIndexOffset: 40, riseOnHover: true,
-      icon: L.divIcon({ className: `tricon hub k-${h.kind}${isSel(h.lat, h.lng)}`, iconSize: [26, 26], iconAnchor: [13, 13], html: `<span class="tb">${trGlyph(h.kind)}</span><span class="nm">${esc(h.name)}</span>` }) })
-      .on('click', () => trOpen(h.kind, h.name, h.lat, h.lng, h.blurb)).addTo(transitLayer);
-  }
-  if (z >= 14) for (const [lat, lng, name] of transit.taxis) {
-    L.marker([lat, lng], { title: name, zIndexOffset: 20,
-      icon: L.divIcon({ className: `tricon k-taxi small${isSel(lat, lng)}`, iconSize: [20, 20], iconAnchor: [10, 10], html: `<span class="tb">${trGlyph('taxi')}</span>${isSel(lat, lng) ? `<span class="nm">${esc(name)}</span>` : ''}` }) })
-      .on('click', () => trOpen('taxi', name, lat, lng, 'Metered taxi stand. Grab and Bolt also work across the city.')).addTo(transitLayer);
-  }
-  if (z >= 15) {
-    const b = map.getBounds().pad(0.15);
-    for (const [lat, lng, name] of transit.stops) {
-      if (!b.contains([lat, lng])) continue;
-      const sel = isSel(lat, lng);
-      L.marker([lat, lng], { title: name ? `Bus stop: ${name}` : 'Bus stop', zIndexOffset: sel ? 60 : 10,
-        icon: L.divIcon({ className: `tricon stop${sel}`, iconSize: [20, 20], iconAnchor: [10, 10], html: `<span class="tb">${trGlyph('bus')}</span>${sel ? `<span class="nm">${esc(name || 'Bus stop')}</span>` : ''}` }) })
-        .on('click', () => trOpen('stop', name || 'Bus stop', lat, lng, 'City bus stop. Buses can be infrequent; red songthaews can be flagged down on most main roads.')).addTo(transitLayer);
-    }
-  }
-  setTimeout(declutterLabels, 0);
-}
-async function toggleTransit() {
-  showTransit = !showTransit;
-  syncLayersBtn();
-  if (showTransit && !transit) {
-    try { transit = await fetch('data/transit.json').then(r => { if (!r.ok) throw 0; return r.json(); }); }
-    catch { showTransit = false; syncLayersBtn(); toast('Couldn’t load the transport spots. Check your connection.'); return; }
-  }
-  renderTransit();
-  if (showTransit) toast(map.getZoom() < 15 ? 'Showing stations and terminals. Zoom in to see bus stops.' : 'Showing transport spots');
-}
-map.on('zoomend moveend', renderTransit);
 
-/* ---------- keeping the map tidy ---------- */
-// Shorter names on the map (the full name is in the place card).
-function shortName(n) {
-  const full = String(n || ''), cut = full.replace(/[\s,–-]+chiang ?mai$/i, '').trim();
-  let s = cut.split(/\s+/).length >= 2 ? cut : full;
-  if (s.length > 22) s = s.slice(0, 21).replace(/\s+\S*$/, '') + '…';
-  return s;
-}
-// Pins closer than ~38px on screen become one bundle with a count. The selected pin stays alone.
-function clusterPins(list) {
-  if (map.getZoom() >= 17) return list.map(p => [p]);
-  const selId = view.kind === 'detail' ? view.id : null;
-  const groups = [];
-  const sorted = [...list].sort((a, b) => (b.fav - a.fav) || a.name.localeCompare(b.name));
-  for (const p of sorted) {
-    const pt = map.project([p.lat, p.lng]);
-    if (p.id === selId) { groups.push({ pt, items: [p], solo: true }); continue; }
-    const g = groups.find(g => !g.solo && g.pt.distanceTo(pt) < 38);
-    if (g) g.items.push(p); else groups.push({ pt, items: [p] });
-  }
-  return groups.map(g => g.items);
-}
-function clusterIcon(g) {
-  const lead = g[0], more = g.length - 1;
-  return L.divIcon({
-    className: 'pinicon cluster', iconSize: [48, 48], iconAnchor: [24, 44],
-    html: `<div class="pin">${svgArt(artOf(g[1]), 'art back')}${svgArt(artOf(lead), 'art')}<span class="count">${g.length}</span><span class="nm">${esc(shortName(lead.name))} <i>+${more}</i></span></div>`,
-  });
-}
-// Keep every pin name, but move it to a side of its icon that has room:
-// right first, then below, left, above. Selected > must-go > others get first pick.
-// Only suggestion ("idea") names are hidden when there's no room. Area names fade under pins.
-const boxHit = (a, b, pad = 2) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
-const overlapArea = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-const POS = ['r', 'b', 'l', 't'];
-function declutterLabels() {
-  const items = [...mapEl.querySelectorAll('.pinicon, .ideaicon, .tricon.hub')].map(el => ({
-    el, nm: el.querySelector('.nm'), icon: (el.querySelector('.art:not(.back)') || el.querySelector('.ring') || el.querySelector('.tb'))?.getBoundingClientRect(),
-    pr: el.classList.contains('sel') ? 3 : el.classList.contains('fav') ? 2 : el.classList.contains('ideaicon') || el.classList.contains('tricon') ? 0 : 1,
-  }));
-  const box = mapEl.getBoundingClientRect();
-  const placed = [];
-  const order = [...items].sort((a, b) => (b.pr - a.pr) || ((a.icon?.top || 0) - (b.icon?.top || 0)));
-  for (const it of order) {
-    if (!it.nm || !it.icon) continue;
-    it.nm.classList.remove('clash', 'pos-b', 'pos-l', 'pos-t');
-    const r0 = it.nm.getBoundingClientRect();
-    if (!r0.width) continue;
-    const w = r0.width, h = r0.height, ic = it.icon, cx = (ic.left + ic.right) / 2, cy = (ic.top + ic.bottom) / 2;
-    const cand = {
-      r: { left: ic.right - 2, right: ic.right - 2 + w, top: cy - h / 2, bottom: cy + h / 2 },
-      b: { left: cx - w / 2, right: cx + w / 2, top: ic.bottom - 1, bottom: ic.bottom - 1 + h },
-      l: { left: ic.left + 2 - w, right: ic.left + 2, top: cy - h / 2, bottom: cy + h / 2 },
-      t: { left: cx - w / 2, right: cx + w / 2, top: ic.top - h + 1, bottom: ic.top + 1 },
-    };
-    const others = items.filter(o => o !== it && o.icon).map(o => o.icon);
-    const cost = r => placed.reduce((s, q) => s + overlapArea(r, q), 0) + others.reduce((s, q) => s + overlapArea(r, q), 0)
-      + (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom ? 1 : 0);
-    let best = null, bestCost = Infinity;
-    for (const k of it.pr === 0 ? ['r'] : POS) {
-      const r = cand[k], c = (placed.some(q => boxHit(r, q)) || others.some(q => boxHit(r, q, 0))) ? cost(r) + 0.5 : cost(r);
-      if (c === 0) { best = k; bestCost = 0; break; }
-      if (c < bestCost) { best = k; bestCost = c; }
-    }
-    if (bestCost > 0 && it.pr === 0) { it.nm.classList.add('clash'); continue; }
-    if (best !== 'r') it.nm.classList.add('pos-' + best);
-    placed.push(cand[best]);
-  }
-  const blockers = [...placed, ...items.map(i => i.icon).filter(Boolean)];
-  for (const sp of mapEl.querySelectorAll('.arealbl span')) {
-    const r = sp.getBoundingClientRect();
-    sp.classList.toggle('clash', blockers.some(b => boxHit(r, b, 4)));
-  }
-}
 map.on('zoomend', () => renderMap());
 map.on('moveend', () => setTimeout(declutterLabels, 0));
 
 /* ---------- panel ---------- */
-const stayOf = () => places.find(p => p.cat === 'stay');
+// The stay pin: tonight's stay from Trip essentials (linked pin, or a pin of the same name), else the first stay, else any 'stay' place.
+const pinByName = name => name ? places.find(p => !p.copyOf && p.name.trim().toLowerCase() === name.trim().toLowerCase()) : null;
+const stayPin = st => st ? places.find(p => p.id === st.pin) || pinByName(st.name) : null;
+function stayOf(iso = bkToday()) {
+  if (!viewOnly) { const all = ess.stays(), i = ess.stayOn(iso), pin = stayPin(all[i >= 0 ? i : 0]); if (pin) return pin; }
+  return places.find(p => p.cat === 'stay');
+}
 function distTxt(p) {
   const s = stayOf(); if (!s || s.id === p.id || p.cat === 'stay') return '';
   const d = km(s, p); return d < 1 ? `${Math.round(d * 1000 / 50) * 50} m` : `${d.toFixed(1)} km`;
@@ -588,8 +443,8 @@ function renderPanel() {
   const hadSheet = !!$('#panel > .qsheet-wrap');
   $('#panel > .qsheet-wrap')?.remove();
   try { renderPanelInner(); $('#panel').dataset.view = view.kind; decoratePanel(); } finally { rendering--; }
-  // Desktop timetable with all days: the panel widens so the days sit side by side as columns.
-  const wide = !isMobile() && view.kind === 'list' && listMode === 'time' && !dayFocus && tripDays() > 1;
+  // Desktop Days with all days: the panel widens so the days sit side by side as columns.
+  const wide = !isMobile() && view.kind === 'list' && listMode === 'days' && !dayFocus && tripDays() > 1;
   if (document.documentElement.classList.contains('ttwide') !== wide) { document.documentElement.classList.toggle('ttwide', wide); map.invalidateSize(); }
   // Money's add/edit sheet is rendered with the list, then lifted out so it covers the whole panel (and the
   // list can't scroll it away). It only animates in when it newly opens, not on every re-render.
@@ -608,11 +463,11 @@ let shownScreen = null, rendering = 0, slideStage = null;
 const SLIDE_MS = 340;
 const scrollMemory = {};
 const SLIDE_TABS = ['map', 'plan', 'money', 'trip'];
-const SLIDE_MODES = ['today', 'type', 'near', 'days', 'time'];
-const SLIDE_SIDE = ['bills', 'spend'];
+const SLIDE_MODES = ['today', 'type', 'near', 'days'];
+const SLIDE_SIDE = ['money'];
 function slideDepth(kind) {
   if (kind === 'list' || kind === 'trip') return 0;
-  if (kind === 'bills' || kind === 'spend') return useTabs() ? 0 : 1;
+  if (kind === 'money') return useTabs() ? 0 : 1;
   return kind === 'edit' ? 2 : 1;
 }
 function screenNow() {
@@ -755,11 +610,11 @@ function renderPanelInner() {
     const ti = todayInfo();
     const sub = listMode === 'today' && ti.state === 'on' ? `Day ${ti.day}${dayDate(ti.day).text ? ' · ' + esc(dayDate(ti.day).text) : ''}`
       : n ? `${n} ${n === 1 ? 'place' : 'places'}${nv ? ` · ${nv} visited` : ''}` : '';
-    head.innerHTML = `<div class="ptitle"><h2>${{ today: 'Today', days: 'Plan', near: 'Near me', time: 'Timetable' }[listMode] || 'My places'}</h2>${sub ? `<span class="pcount">${sub}</span>` : ''}</div>
+    head.innerHTML = `<div class="ptitle"><h2>${{ today: 'Today', days: 'Plan', near: 'Near me' }[listMode] || 'My places'}</h2>${sub ? `<span class="pcount">${sub}</span>` : ''}</div>
       ${n ? `<div class="modebar"><div class="modes" role="tablist" aria-label="Views">
-        ${(!useTabs() ? [['today', 'Today'], ['type', 'Places'], ['near', 'Near'], ['days', 'Days'], ['time', 'Times']] : isPlanMode(listMode) ? [['today', 'Today'], ['days', 'All days'], ['time', 'Timetable']] : [['type', 'Places'], ['near', 'Near me']]).map(([k, t]) => `<button type="button" role="tab" class="mode" data-listmode="${k}" aria-selected="${listMode === k}">${t}</button>`).join('')}</div>
-        ${listMode === 'time' ? '' : `<button type="button" class="filterbtn" data-filtertoggle aria-expanded="${filtersOpen}" aria-label="Filter places${fcount ? `, ${fcount} active` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M7 12h10M10 17.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filter</span>${fcount ? `<b>${fcount}</b>` : ''}</button>`}</div>` : ''}
-      ${n && filtersOpen && listMode !== 'time' ? `<div class="fdrawer">
+        ${(!useTabs() ? [['today', 'Today'], ['type', 'Places'], ['near', 'Near'], ['days', 'Days']] : isPlanMode(listMode) ? [['today', 'Today'], ['days', 'Days']] : [['type', 'Places'], ['near', 'Near me']]).map(([k, t]) => `<button type="button" role="tab" class="mode" data-listmode="${k}" aria-selected="${listMode === k}">${t}</button>`).join('')}</div>
+        ${listMode === 'days' ? '' : `<button type="button" class="filterbtn" data-filtertoggle aria-expanded="${filtersOpen}" aria-label="Filter places${fcount ? `, ${fcount} active` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M7 12h10M10 17.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filter</span>${fcount ? `<b>${fcount}</b>` : ''}</button>`}</div>` : ''}
+      ${n && filtersOpen && listMode !== 'days' ? `<div class="fdrawer">
         <div class="frow"><span class="flabel">Type</span><div class="filters" role="group" aria-label="Show types">${CAT_KEYS.map(c => `<button type="button" class="fchip" data-f="${c}" aria-pressed="${filters.has(c)}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</button>`).join('')}</div></div>
         ${allTags().length ? `<div class="frow"><span class="flabel">Tags</span><div class="filters" role="group" aria-label="Filter by tag">${allTags().map(t => `<button type="button" class="tchip" data-tf="${esc(t)}" aria-pressed="${tagFilter.has(t.toLowerCase())}">#${esc(t)}</button>`).join('')}</div></div>` : ''}
         <div class="frow"><span class="flabel">Must-go</span><div class="filters"><button type="button" class="tchip" data-favonly aria-pressed="${favOnly}">♥ Must-go only</button></div></div>
@@ -785,8 +640,7 @@ function renderPanelInner() {
   if (view.kind === 'daypick') { renderDayPick(head, body); return; }
   if (view.kind === 'sort') { renderSort(head, body); return; }
   if (view.kind === 'essentials') { ess.render(head, body, view, essCtx()); return; }
-  if (view.kind === 'spend') { spend.render(head, body, view); return; }
-  if (view.kind === 'bills') { bills.render(head, body, view, billsCtx()); return; }
+  if (view.kind === 'money') { money.render(head, body, view, moneyCtx()); return; }
 
   if (view.kind === 'detail') {
     const p = places.find(x => x.id === view.id);
@@ -802,6 +656,7 @@ function renderPanelInner() {
       ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}${p.time ? ` · ${p.time}${p.end ? '–' + p.end : ''}` : ''}</span>` : ''}${family(rootId(p)).filter(x => x !== p && x.day).sort((a, b) => a.day - b.day).map(x => `<button type="button" class="dpill other" data-open="${esc(x.id)}" style="--dc:${dayColor(x.day)};--dt:${dayInk(x.day)}" aria-label="Open the Day ${x.day} visit">also Day ${x.day}${x.time ? ` · ${x.time}` : ''}</button>`).join('')}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
       ${p.dnote ? `<p class="dnoteline"><b>Day ${p.day}:</b> ${esc(p.dnote)}</p>` : ''}
       ${goButtons(p)}
+      ${viewOnly ? '' : ess.cardHTML(places.find(x => x.id === rootId(p)) || p) || (p.cat === 'stay' ? `<p class="fine"><button type="button" class="linkbtn sm" data-setstay="${esc(rootId(p))}">This is where we stay</button> · shows its address for a driver, check-in and check-out here</p>` : '')}
       <div class="planrow">
         <button type="button" class="btn ${p.visited ? 'done' : ''}" data-visit="${esc(p.id)}" aria-pressed="${p.visited}">${p.visited ? '✓ Been here' : 'Mark as visited'}</button>
         <label class="daypick"><span>Plan for</span><select data-setday="${esc(p.id)}" aria-label="Plan for which day">${dayOptions(p.day, p)}</select></label>
@@ -809,7 +664,7 @@ function renderPanelInner() {
       ${p.note ? `<div><span class="eyebrow">Notes</span><p class="dnote">${esc(p.note)}</p></div>` : ''}
       ${p.hours?.open && p.hours?.close ? `<div><span class="eyebrow">Hours</span><p class="plain">${p.hours.open}–${p.hours.close}${p.hours.closed.length ? ` · closed ${p.hours.closed.map(x => DAYNAMES[x]).join(', ')}` : ''}</p></div>` : ''}
       ${p.tags?.length ? `<div><span class="eyebrow">Tags</span><div class="tgs">${tagChips(p.tags)}</div></div>` : ''}
-      <div class="cardfoot"><button type="button" class="linkbtn" data-edit="${esc(p.id)}">Edit details</button>${viewOnly || p.photoAt ? '' : `<button type="button" class="linkbtn" data-phmenu="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false">Add a photo</button><input type="file" accept="image/*" data-phadd="${esc(p.id)}" hidden>`}
+      <div class="cardfoot"><button type="button" class="linkbtn" data-edit="${esc(p.id)}">Edit details</button>${!viewOnly && ess.stays().some(st => st.pin === rootId(p)) ? `<button type="button" class="linkbtn" data-unstay="${esc(rootId(p))}">Not where we stay</button>` : ''}${viewOnly || p.photoAt ? '' : `<button type="button" class="linkbtn" data-phmenu="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false">Add a photo</button><input type="file" accept="image/*" data-phadd="${esc(p.id)}" hidden>`}
         <span class="fine">${p.exact ? 'Exact spot' : 'Approximate spot'}</span></div></div>`;
     return;
   }
@@ -824,7 +679,7 @@ function renderPanelInner() {
     const d = distTxt(i);
     head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button>`;
     body.innerHTML = `<div class="idea">
-      <div class="hero">${i.source === 'transit' ? `<span class="dot trdot k-${i.trKind}">${trGlyph(i.trKind === 'stop' ? 'bus' : i.trKind)}</span>` : dotHTML(i.cat)}<div><span class="tag">${src}${i.source === 'transit' ? '' : ' · ' + CATS[i.cat].label}</span>
+      <div class="hero">${i.source === 'transit' ? `<span class="dot trdot k-${i.trKind}">${tr.trGlyph(i.trKind === 'stop' ? 'bus' : i.trKind)}</span>` : dotHTML(i.cat)}<div><span class="tag">${src}${i.source === 'transit' ? '' : ' · ' + CATS[i.cat].label}</span>
       <h3>${esc(i.name)}</h3></div></div>${i.area ? `<p class="fine" style="margin-top:-6px">${esc(i.area)}</p>` : ''}${i.blurb ? `<p>${esc(i.blurb)}</p>` : ''}
       ${d ? `<p class="fine">About ${d} from your stay, as the crow flies.</p>` : ''}
       <div class="row">${saved ? `<button type="button" class="btn" data-open="${esc(saved.id)}">Already on your map · open</button>` : `<button type="button" class="btn primary" data-adopt>Add to my map</button>`}
@@ -1068,12 +923,9 @@ function openMainMenu() {
   const sy = syncLine();
   openPop($('#menuBtn'), `<div class="qhead">Menu</div>
     ${pi('essentials', ICO.card, 'Trip essentials', 'Hotel address, bookings, flights, emergency numbers')}
-    ${pi('bills', ICO.split, 'Shared bills', 'Who paid, and who owes who')}
-    ${pi('spend', ICO.coin, 'Spending', 'Your private budget and costs')}
+    ${pi('money', ICO.coin, 'Money', 'Your spending, shared bills, who owes who')}
     <div class="qsep"></div>
-    ${pi('sync', ICO.sync, 'Sync devices', esc(sy.txt.replace(' · Set up sync', '')))}
-    ${pi('offline', ICO.down, 'Offline map', 'Save Chiang Mai onto this device')}
-    ${pi('share', ICO.share, 'Share trip', 'Plan together or send a view-only link')}
+    ${pi('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}
     <div class="qsep"></div>
     ${pi('export', ICO.out, 'Back up places', 'Save a file of all your places')}
     ${pi('import', ICO.inn, 'Restore from a file')}
@@ -1083,8 +935,7 @@ function openMainMenu() {
     if (act === 'theme') { setTheme(isNight() ? 'day' : 'night', $('#menuBtn')); return; }
     const go = kind => { if (guardEdit(() => go(kind))) return; draft = null; setMode('browse'); view = { kind }; renderMap(); renderPanel(); setSheet('full'); };
     if (act === 'essentials') openEssentials();
-    else if (act === 'spend') openSpend();
-    else if (act === 'bills') openBills();
+    else if (act === 'money') openMoney();
     else if (act === 'sync') openSync();
     else if (act === 'offline' || act === 'share') go(act);
     else if (act === 'export') exportPins();
@@ -1093,11 +944,10 @@ function openMainMenu() {
 }
 /* ---------- phone navigation: one bottom bar (Map, Plan, Add, Money, Trip) ---------- */
 const TRIP_VIEWS = ['trip', 'essentials', 'sync', 'offline', 'share'];
-const MONEY_KEY = 'cm-trip-map-money-tab';
 const useTabs = () => isMobile() && !viewOnly;
 function currentTab() {
   const k = view.kind;
-  if (k === 'bills' || k === 'spend') return 'money';
+  if (k === 'money') return 'money';
   if (TRIP_VIEWS.includes(k)) return 'trip';
   if (k === 'daypick') return 'plan';
   return isPlanMode(listMode) ? 'plan' : 'map';
@@ -1122,8 +972,7 @@ function goTab(tab) {
     if (!isPlanMode(listMode)) applyListMode(ti.state === 'on' && stopsOf(ti.day).length ? 'today' : 'days');
     view = { kind: 'list' }; navMap(); renderPanel(); setSheet('half');
   } else if (tab === 'money') {
-    let last = ''; try { last = localStorage.getItem(MONEY_KEY) || ''; } catch {}
-    if (last === 'spend') openSpend(); else openBills();
+    openMoney();
   } else { view = { kind: 'trip' }; navMap(); renderPanel(); setSheet('full'); }
   $('#pbody').scrollTop = 0;
 }
@@ -1133,13 +982,8 @@ function decoratePanel() {
   syncTabs();
   if (!useTabs()) return;
   const k = view.kind, back = $('#phead .back[data-back]');
-  if (k === 'bills' || k === 'spend') {
-    try { localStorage.setItem(MONEY_KEY, k); } catch {}
-    const seg = `<div class="modes moneyseg" role="tablist" aria-label="Money">${[['bills', 'Shared bills'], ['spend', 'My spending']].map(([v, t]) => `<button type="button" role="tab" class="mode" data-money="${v}" aria-selected="${k === v}">${t}</button>`).join('')}</div>`;
-    back?.remove();
-    const title = $('#phead .ptitle') || $('#phead h2');
-    if (title) title.insertAdjacentHTML('afterend', seg); else $('#phead').insertAdjacentHTML('beforeend', seg);
-  } else if (back) back.textContent = TRIP_VIEWS.includes(k) ? '‹ Trip' : listMode === 'today' ? '‹ Today' : listMode === 'days' ? '‹ All days' : listMode === 'time' ? '‹ Timetable' : listMode === 'near' ? '‹ Near me' : '‹ Places';
+  if (k === 'money') back?.remove();
+  else if (back) back.textContent = TRIP_VIEWS.includes(k) ? '‹ Trip' : listMode === 'today' ? '‹ Today' : listMode === 'days' ? '‹ Days' : listMode === 'near' ? '‹ Near me' : '‹ Places';
 }
 // The Trip tab: essentials up top, then the look of the app, then the set-once things.
 function renderTrip(head, body) {
@@ -1153,9 +997,7 @@ function renderTrip(head, body) {
     <h3 class="ehead">Look</h3>
     ${themeHTML()}
     <h3 class="ehead">Setup</h3>
-    <div class="trows">${row('sync', ICO.sync, 'Sync devices', esc(sy.txt.replace(' · Set up sync', '').replace(' · tap for details', '')))}
-      ${row('offline', ICO.down, 'Offline map', 'Save Chiang Mai onto this device')}
-      ${row('share', ICO.share, 'Share trip', 'Plan together or send a view-only link')}</div>
+    <div class="trows">${row('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}</div>
     <h3 class="ehead">Backup</h3>
     <div class="trows">${row('export', ICO.out, 'Back up places', 'Save a file of all your places')}
       ${row('import', ICO.inn, 'Restore from a file')}</div>
@@ -1234,13 +1076,13 @@ function openAddMenu() {
   });
 }
 const layersHTML = () => `<div class="qhead">Show on the map</div>
-  ${pi('transit', ICO.bus, 'Transport spots', 'Airport, stations, terminals, bus stops', `role="menuitemcheckbox" aria-checked="${showTransit}"`)}
+  ${pi('transit', ICO.bus, 'Transport spots', 'Airport, stations, terminals, bus stops', `role="menuitemcheckbox" aria-checked="${tr.isOn()}"`)}
   ${pi('ideas', ICO.idea, 'Ideas', 'Classic Chiang Mai spots to consider', `role="menuitemcheckbox" aria-checked="${showIdeas}"`)}`;
-function syncLayersBtn() { $('#layersBtn').setAttribute('aria-pressed', showTransit || showIdeas); }
+function syncLayersBtn() { $('#layersBtn').setAttribute('aria-pressed', tr.isOn() || showIdeas); }
 function openLayersMenu() {
   openPop($('#layersBtn'), layersHTML(), act => {
     const refresh = () => { syncLayersBtn(); if (!popEl.hidden) { popEl.innerHTML = layersHTML(); popEl.querySelector(`[data-pa="${act}"]`)?.focus({ preventScroll: true }); } };
-    if (act === 'transit') toggleTransit().then(refresh);
+    if (act === 'transit') tr.toggleTransit().then(refresh);
     else { showIdeas = !showIdeas; renderMap(); refresh(); }
     return true;   // stay open so both can be switched
   });
@@ -1283,39 +1125,17 @@ function dayDate(d) {
   return { text: dt.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }), today: dt.toISOString().slice(0, 10) === bkToday() };
 }
 function dayTitle(d) { return trip.titles[d] || ''; }
-function daysBody(shown) {
-  const n = tripDays();
+// Days view: the trip start + add-day bar above the days, and the places not planned yet below them.
+function daysTop() {
   const ro = viewOnly;
-  let out = `<div class="tripbar">
+  return `<div class="tripbar">
     ${ro ? (trip.start ? `<span class="fine">Trip starts ${esc(dayDate(1).text)}</span>` : '') : `<label class="tstart"><span>Trip starts</span><input type="date" id="trip-start" value="${trip.start}"></label>`}
     ${ro ? '' : `<button type="button" class="btn ghost" data-addday>+ Add day</button>`}</div>`;
-  if (!n) return out + `<div class="empty"><p>No days yet.</p>${ro ? '' : `<p>Tap <b>+ Add day</b>, then fill each day with <b>+ Add places</b>. Or open any place and choose <b>Plan for → Day 1</b>.</p>`}</div>`;
-  out += `<div class="daychips" role="group" aria-label="Show a day on the map">
-    <button type="button" class="dchipbtn" data-dayfocus="" aria-pressed="${!dayFocus}">All days</button>
-    ${Array.from({ length: n }, (_, k) => k + 1).map(d => `<button type="button" class="dchipbtn" data-dayfocus="${d}" aria-pressed="${dayFocus === d}" style="--dc:${dayColor(d)};--dt:${dayInk(d)}"><i></i>Day ${d}</button>`).join('')}</div>`;
-  for (let d = 1; d <= n; d++) {
-    if (dayFocus && dayFocus !== d) continue;
-    const items = stopsOf(d).filter(p => shown.includes(p)), dd = dayDate(d), title = dayTitle(d);
-    out += `<div class="group day${dd.today ? ' today' : ''}" style="--dc:${dayColor(d)};--dt:${dayInk(d)}">
-      <div class="dayhead">
-        <span class="dnum">Day ${d}</span>${dd.text ? `<span class="ddate">${esc(dd.text)}${dd.today ? ' · <b>Today</b>' : ''}</span>` : ''}
-        <span class="dcount">${items.length ? `${items.length} ${items.length === 1 ? 'stop' : 'stops'}` : 'empty'}</span>
-      </div>
-      ${ro ? (title ? `<div class="dtitle ro">${esc(title)}</div>` : '') : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}
-      ${stopsHTML(d, items, (p, i) => itemHTML(p, `<span class="stopn">${i + 1}</span>${p.time ? `<span class="sttime">${p.time}</span>` : ''}`, ro ? '' : `<span class="mv"><button type="button" data-move="${esc(p.id)}" data-dir="-1" aria-label="Move ${esc(p.name)} earlier" ${i ? '' : 'disabled'}>↑</button><button type="button" data-move="${esc(p.id)}" data-dir="1" aria-label="Move ${esc(p.name)} later" ${i < items.length - 1 ? '' : 'disabled'}>↓</button></span>`))}
-      ${items.length > 1 && dayTotal(d) ? `<p class="daytotal">${items.length} stops · ${dayTotal(d)}</p>` : ''}
-      ${items.length ? '' : `<div class="dayempty"><b>Nothing planned yet</b><span>${ro ? 'This day is still free.' : 'Pick from your places, or leave it free'}</span>${ro ? '' : `<button type="button" class="btn" data-dayadd="${d}">+ Add places</button>`}</div>`}
-      ${ro ? '' : `<div class="dayact" id="dayact-${d}">
-        ${items.length ? `<button type="button" class="tchip" data-dayadd="${d}">+ Add places</button>` : ''}
-        ${items.length > 1 ? `<button type="button" class="tchip" data-dayfocus="${dayFocus === d ? '' : d}">${dayFocus === d ? 'Show all days' : 'Show route'}</button>` : ''}
-        ${d > 1 ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d - 1}" aria-label="Swap Day ${d} with Day ${d - 1}">↑ Swap with Day ${d - 1}</button>` : ''}
-        ${d < n ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d + 1}" aria-label="Swap Day ${d} with Day ${d + 1}">↓ Swap with Day ${d + 1}</button>` : ''}
-        <button type="button" class="tclear" data-delday="${d}">Remove day</button></div>`}
-    </div>`;
-  }
-  const loose = shown.filter(p => !p.copyOf && !visitDays(p).length).sort((a, b) => (a.visited - b.visited) || a.name.localeCompare(b.name));
-  if (loose.length && !dayFocus) out += `<div class="group"><h3>Not planned yet <span>${loose.length}</span></h3>` + loose.map(p => itemHTML(p, distTxt(p))).join('') + `</div>`;
-  return out;
+}
+function daysBottom() {
+  if (dayFocus) return '';
+  const loose = roots().filter(p => !visitDays(p).length).sort((a, b) => (a.visited - b.visited) || a.name.localeCompare(b.name));
+  return loose.length ? `<div class="group"><h3>Not planned yet <span>${loose.length}</span></h3>` + loose.map(p => itemHTML(p, distTxt(p))).join('') + `</div>` : '';
 }
 // With a place p that already has a day, a second group adds it to another day as well (a second visit).
 function dayOptions(cur, p) {
@@ -1362,7 +1182,7 @@ function removeDay(d) {
   if (dayFocus === d) dayFocus = null; else if (dayFocus > d) dayFocus--;
   persist(); renderMap(); renderPanel();
 }
-// Opened from the Timetable (from: 'time'), each ticked place also gets a time box, and Save / Back return there.
+// Opened from Days (from: 'days'), each ticked place also gets a time box, and Save / Back return there with that day shown.
 function openDayPick(d) {
   view = { kind: 'daypick', day: d, picks: new Set(stopsOf(d).map(rootId)), from: listMode, times: {} };
   renderPanel(); setSheet('full');
@@ -1371,10 +1191,10 @@ function renderDayPick(head, body) {
   const d = view.day, picks = view.picks;
   const onD = p => family(p.id).find(x => x.day === d);   // its visit on this day, if any
   const rows = roots().sort((a, b) => (!!onD(b) - !!onD(a)) || (!!visitDays(a).length - !!visitDays(b).length) || a.name.localeCompare(b.name));
-  const timed = view.from === 'time';
+  const timed = view.from === 'days';
   const timeOf = p => (p.id in view.times ? view.times[p.id] : onD(p)?.time || '');
   const where = p => { const o = visitDays(p).filter(x => x !== d); return onD(p) ? `On Day ${d}${o.length ? ` · also Day ${o.join(', ')}` : ''}` : o.length ? `On Day ${o.join(', ')} · ticking adds Day ${d} too` : 'Not planned'; };
-  head.innerHTML = `<button type="button" class="back" data-back-days>‹ ${timed ? 'Timetable' : 'Days'}</button>
+  head.innerHTML = `<button type="button" class="back" data-back-days>‹ ${timed ? 'Days' : 'Today'}</button>
     <h2 style="margin-top:6px">Day ${d}${dayTitle(d) ? ` <small>${esc(dayTitle(d))}</small>` : ''}</h2>`;
   body.innerHTML = `<div class="form imp">
     <p class="fine" style="margin:0">Tick the places for Day ${d}${timed ? ' and give them a time if you like' : ''}. A place on another day stays there and is added here too.</p>
@@ -1408,11 +1228,11 @@ function saveDayPick1() {
   persist();
   leaveDayPick(d);
 }
-// Back to where the picker was opened from: Timetable (that day shown), Today, or All days.
+// Back to where the picker was opened from: Days (that day shown) or Today.
 function leaveDayPick(d) {
   const from = view.from;
   view = { kind: 'list' };
-  if (from === 'time') { listMode = 'time'; dayFocus = d; } else if (listMode !== 'today') listMode = 'days';
+  if (from === 'days') { listMode = 'days'; dayFocus = d; } else if (listMode !== 'today') listMode = 'days';
   renderMap(); renderPanel();
 }
 function editDayTitle(btn) {
@@ -1471,12 +1291,15 @@ function sortAdvance(done) {
   }
   view.day = null; renderPanel(); sortFly();
 }
-const essCtx = () => ({ view, toast, copyText, rerender: renderPanel, stay: stayOf(), goButtons });
+const essCtx = () => ({ view, toast, copyText, rerender: renderPanel, stay: stayOf(), goButtons, pin: id => (id ? places.find(p => p.id === id) : null), pinByName });
 /* ---------- timetable (js/timetable.js) ---------- */
 const isoOfDay = d => { const t = new Date(trip.start + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + d - 1); return t.toISOString().slice(0, 10); };
 const ttCtx = () => ({
   view, toast, rerender: renderPanel, viewOnly, n: tripDays(), dayFocus, hasStart: !!trip.start,
-  stay: stayOf(), stayName: (!viewOnly && ess.summary().stayName) || stayOf()?.name || 'the hotel',
+  top: daysTop(), bottom: daysBottom(), total: dayTotal,
+  // The stay for a given day (hotel entries show its icon and say "Back to …").
+  stayFor: d => { const iso = trip.start ? isoOfDay(d) : bkToday(), all = viewOnly ? [] : ess.stays(), i = ess.stayOn(iso), st = all[i >= 0 ? i : 0], pin = stayOf(iso);
+    return { pin, name: st?.name || pin?.name || 'the hotel' }; },
   columns: !isMobile() && !dayFocus, stopsOf, dayDate, dayTitle, dayColor, dayInk, dotFor, legText,
   route: all => routeFor(all, onRouteReady), place: id => places.find(p => p.id === id),
   weekday: d => (trip.start ? new Date(isoOfDay(d) + 'T12:00:00Z').getUTCDay() : null),
@@ -1585,12 +1408,11 @@ function todayBody() {
 function applyListMode(m) {
   listMode = m; view.tt = null;
   const ti = todayInfo();
-  dayFocus = m === 'today' && ti.state === 'on' ? ti.day : m === 'days' ? dayFocus : m === 'time' ? dayFocus || (ti.state === 'on' ? ti.day : null) : null;
+  dayFocus = m === 'today' && ti.state === 'on' ? ti.day : m === 'days' ? dayFocus : null;
   if (m === 'near' && !me) startLocate();
 }
 
 /* ---------- list modes, visited, days, location ---------- */
-const fmtDist = d => d < 1 ? `${Math.max(50, Math.round(d * 1000 / 50) * 50)} m` : `${d.toFixed(d < 10 ? 1 : 0)} km`;
 function itemHTML(p, dist, extra = '') {
   const st = openStatus(p);
   return `<div class="itemrow${p.visited ? ' visited' : ''}"><button type="button" class="item" data-open="${esc(p.id)}">
@@ -1609,8 +1431,7 @@ function listBody() {
     const rows = shown.map(p => [km(me, p), p]).sort((a, b) => byVisit(a[1], b[1]) || a[0] - b[0]);
     return `<p class="lnote">Closest first, from where you are now (straight line).</p>` + rows.map(([d, p]) => itemHTML(p, fmtDist(d))).join('');
   }
-  if (listMode === 'days') return daysBody(all);
-  if (listMode === 'time') return tt.body(ttCtx());
+  if (listMode === 'days') return tt.body(ttCtx());
   if (listMode === 'today') return todayBody(all);
   const s = stayOf();
   let out = sortCardHTML() + (s ? '' : `<p class="lnote">Pin your stay and each place will show how far it is from your bed.</p>`);
@@ -1660,7 +1481,9 @@ function swapDays(a, b) {
 function moveStop(id, dir) {
   const p = places.find(x => x.id === id); if (!p || !p.day) return;
   const items = places.filter(x => x.day === p.day).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  const i = items.findIndex(x => x.id === id), j = i + dir;
+  const i = items.findIndex(x => x.id === id);
+  let j = i + dir;
+  if (!p.time) while (j >= 0 && j < items.length && items[j].time) j += dir;   // untimed stops move among each other; timed ones follow the clock
   if (j < 0 || j >= items.length) return;
   [items[i], items[j]] = [items[j], items[i]];
   const now = Date.now();
@@ -1671,7 +1494,7 @@ function moveStop(id, dir) {
 const routeLayer = L.layerGroup().addTo(map);
 function renderRoute() {
   routeLayer.clearLayers();
-  const days = dayFocus ? [dayFocus] : listMode === 'days' || listMode === 'time' ? Array.from({ length: tripDays() }, (_, k) => k + 1) : [];
+  const days = dayFocus ? [dayFocus] : listMode === 'days' ? Array.from({ length: tripDays() }, (_, k) => k + 1) : [];
   for (const d of days) {
     const stops = stopsOf(d).filter(visible);
     if (stops.length < 2) continue;
@@ -1714,53 +1537,9 @@ function startLocate() {
 }
 
 
-/* ---------- offline ---------- */
-// The service worker (sw.js) keeps the app and any map you've looked at. This pre-saves
-// the whole Chiang Mai area (city in detail, the wider province roughly) in one go.
-const OFFLINE_KEY = 'cm-trip-map-offline';
-const AREAS_OFFLINE = [
-  { s: 18.70, w: 98.88, n: 18.87, e: 99.08, z: [10, 14] },   // city + Doi Suthep, full detail
-  { s: 18.30, w: 98.40, n: 19.25, e: 99.45, z: [8, 11] },    // day trips (Inthanon, Mae Kampong…), overview
-];
-let offlineJob = null;
-function tileRange(a, z) {
-  const n = 2 ** z, x = lng => Math.floor((lng + 180) / 360 * n);
-  const y = lat => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); };
-  return { x0: x(a.w), x1: x(a.e), y0: y(a.n), y1: y(a.s) };
-}
-function offlineHTML() {
-  const saved = (() => { try { return +localStorage.getItem(OFFLINE_KEY) || 0; } catch { return 0; } })();
-  const can = 'serviceWorker' in navigator && 'caches' in window;
-  return `<div class="idea offl"><span class="l golabel">Offline map</span>
-    <p class="fine" style="margin:0">${can ? 'Save the Chiang Mai map onto this device so it still works with weak signal. Your pins are always saved on the device.' : 'This browser can’t save the map for offline use. Your pins still work offline.'}</p>
-    ${can ? `<div class="row"><button type="button" class="btn ${saved ? 'ghost' : 'primary'}" data-offline ${offlineJob ? 'disabled' : ''}>${offlineJob ? `Saving… ${offlineJob.done}/${offlineJob.total}` : saved ? 'Update offline map' : 'Save Chiang Mai for offline'}</button></div>
-    <p class="fine" style="margin:0">${saved ? `Saved ${new Date(saved).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}. ` : ''}A few MB. Search and sync still need a connection.</p>` : ''}</div>`;
-}
-async function saveOffline() {
-  if (offlineJob) return;
-  try {
-    await navigator.serviceWorker?.ready;
-    const tj = await fetch('https://tiles.openfreemap.org/planet').then(r => r.json());
-    const tpl = tj.tiles[0], urls = new Set();
-    for (const a of AREAS_OFFLINE) for (let z = a.z[0]; z <= a.z[1]; z++) {
-      const r = tileRange(a, z);
-      for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++) urls.add(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y));
-    }
-    for (const f of ['Noto Sans Italic', 'Noto Sans Regular']) urls.add(`https://tiles.openfreemap.org/fonts/${encodeURIComponent(f)}/0-255.pbf`);
-    const list = [...urls];
-    offlineJob = { done: 0, total: list.length, failed: 0 }; if (view.kind === 'offline') renderPanel();
-    let i = 0;
-    const worker = async () => { while (i < list.length) { const u = list[i++]; try { const r = await fetch(u); if (!r.ok) offlineJob.failed++; } catch { offlineJob.failed++; } offlineJob.done++; if (offlineJob.done % 10 === 0 && view.kind === 'sync') renderPanel(); } };
-    await Promise.all(Array.from({ length: 6 }, worker));
-    const { failed, total } = offlineJob;
-    offlineJob = null;
-    if (failed > total * 0.1) toast(`Saved most of the map, but ${failed} pieces failed. Try again on Wi-Fi.`);
-    else { try { localStorage.setItem(OFFLINE_KEY, String(Date.now())); } catch {} toast('Chiang Mai map saved for offline'); }
-  } catch {
-    offlineJob = null; toast('Couldn’t save the map. Check your connection and try again.');
-  }
-  if (view.kind === 'offline') renderPanel();
-}
+off.setup(m => toast(m), () => { if (['offline', 'sync', 'trip'].includes(view.kind)) renderPanel(); });
+// Once a device is on a trip, save the offline map by itself (once; "Update offline map" redoes it).
+function autoOffline() { if (!viewOnly && sync.getCode() && !off.savedAt() && navigator.onLine) setTimeout(() => saveOffline(true), 8000); }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
@@ -1800,27 +1579,7 @@ async function loadViewOnly() {
 }
 
 /* ---------- import a shared Google Maps list ---------- */
-const CAT_GUESS = [
-  ['stay', /hotel|hostel|resort|guest ?house|homestay|villa|residence|\binn\b|airbnb|condo|lodge|^home\b/i],
-  ['night', /\bbar\b|bar\.|\bpub\b|club|jazz|cocktail|beer|brew|speakeasy/i],
-  ['cafe', /caf[eé]|coffee|roast|espresso|bakery|cake|dessert|\btea\b|brunch|matcha/i],
-  ['shop', /market|bazaar|\bmall\b|\bshop|store|plaza|walking street/i],
-  ['nature', /national park|\bpark\b|\bdoi\b|waterfall|\bfalls?\b|lake|reservoir|garden|mountain|cave|hot spring|canyon|view ?point/i],
-  ['see', /\bwat\b|temple|museum|gallery|monument|palace|chedi|\bgate\b|art village/i],
-  ['eat', /restaurant|food|khao|kaphrao|noodle|kitchen|grill|bbq|eatery|diner|som ?tam|\bpad\b|crab|seafood|pork|chicken|curry|soup/i],
-];
-function guessCat(name, note) {
-  const d = DIR.find(x => norm(x.name) === norm(name) || (x.alias && norm(x.alias).split(' ').length > 1 && norm(name).includes(norm(x.alias))));
-  if (d) return d.cat;
-  const hay = `${name} ${note || ''}`;
-  for (const [c, re] of CAT_GUESS) if (re.test(hay)) return c;
-  return 'other';
-}
-const listPinId = r => r.gid ? 'g' + r.gid.replace(/[^0-9-]+/g, '_').slice(0, 60) : null;
-function existingFor(r) {
-  const id = listPinId(r);
-  return places.find(p => (id && p.id === id) || (norm(p.name) === norm(r.name) && km(p, r) < 0.3) || km(p, r) < 0.025) || null;
-}
+const existingFor = r => existingIn(places, r);
 function openImport(list) {
   const rows = list.places.map(r => {
     const ex = existingFor(r);
@@ -1901,7 +1660,9 @@ async function pasteAndJoin() {
     return;
   }
   sync.setCode(code);
-  view = { kind: 'sync' }; renderPanel(); toast('Joined your trip. Bringing your pins over…');
+  const sm = String(txt).match(/[#&]spend=([A-Za-z0-9-]+)/); if (sm) spend.linkCode(sm[1]);
+  autoOffline();
+  view = { kind: 'sync' }; renderPanel(); toast(sm ? 'Joined your trip and your spending. Bringing them over…' : 'Joined your trip. Bringing your pins over…');
 }
 
 /* ---------- sync panel + status ---------- */
@@ -1945,13 +1706,19 @@ netEl.addEventListener('click', () => { const k = netEl.dataset.kind; netEl.hidd
 addEventListener('online', () => updateNet());   // sync.js itself syncs again when back online
 addEventListener('offline', () => updateNet());
 function joinLink() { return `${location.origin}${location.pathname}#join=${sync.fmtCode(sync.getCode())}`; }
+// One link for your own devices: the trip code plus, if you have one, your private spending code.
+function deviceLink() { const sp = spend.getCode(); return joinLink() + (sp ? `&spend=${sync.fmtCode(sp)}` : ''); }
+function devicesSub(sy = syncLine()) {
+  const t = esc(sy.txt.replace(' · Set up sync', '').replace(' · tap for details', ''));
+  return t + (off.savedAt() ? ' · offline map saved' : '');
+}
 function renderSyncPanel(head, body) {
-  head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button><h2 style="margin-top:6px">Sync devices</h2>`;
+  head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button><h2 style="margin-top:6px">Devices &amp; sharing</h2>`;
   const st = sync.getStatus(), code = sync.getCode();
   if (!sync.isConfigured()) {
     body.innerHTML = `<div class="idea"><p>Sync isn’t switched on yet. Pins are saved on this device only.</p>
       <p class="fine">To turn it on, the Supabase project address and public key go into <code>js/config.js</code>. See the README for the steps.</p>
-      <p class="fine">Until then, use <b>Export</b> and <b>Import</b> to move pins between devices.</p></div>`;
+      <p class="fine">Until then, use <b>Export</b> and <b>Import</b> to move pins between devices.</p></div>${offlineHTML()}`;
     return;
   }
   if (!code) {
@@ -1961,22 +1728,31 @@ function renderSyncPanel(head, body) {
         <p class="fine" style="margin-top:6px">Your current ${places.length} ${places.length === 1 ? 'pin' : 'pins'} will be uploaded.</p></div>
       <div><label class="l golabel" for="f-code">Already have a code?</label>
         <div class="locrow"><input type="text" id="f-code" placeholder="ABCD-EFGH-…" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="btn ghost" data-pastecode title="Paste a code you copied">Paste</button><button type="button" class="btn" data-joincode>Join</button></div>
-        <p class="fine" style="margin-top:6px">Pins on this device will be merged in, not replaced.</p></div></div>`;
+        <p class="fine" style="margin-top:6px">Pins on this device will be merged in, not replaced.</p></div></div>
+      ${offlineHTML()}`;
     $('#f-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); body.querySelector('[data-joincode]').click(); } });
     return;
   }
-  const l = syncLine(st);
-  body.innerHTML = `<div class="idea">
+  const l = syncLine(st), sp = spend.getCode();
+  body.innerHTML = `<div class="idea devs">
     <p class="syncstate ${l.cls}"><b></b>${esc(l.txt)}</p>
     ${st.state === 'error' && st.msg ? `<p class="fine">${esc(st.msg)}</p>` : ''}
-    <div><span class="l golabel">Your trip code</span>
+    <div><span class="l golabel">My other phone or computer</span>
+      <p class="fine" style="margin:0 0 8px">Copy this link, send it to yourself (Notes, email, LINE…) and open it there. ${sp ? 'It links your trip <b>and</b> your private spending in one go.' : 'It links the trip; your private spending can be linked below.'} In the home-screen app, use “Paste code” instead.</p>
+      <div class="row"><button type="button" class="btn primary" data-copy="link">Copy link for my device</button></div></div>
+    <div><span class="l golabel">Travel buddy</span>
+      <p class="fine" style="margin:0 0 8px">They get the map, the plan, essentials and shared bills, and can change them. Never your own spending.</p>
+      <div class="row"><button type="button" class="btn" data-copy="invite">Copy invite link</button></div></div>
+    <div><span class="l golabel">Anyone else</span>
+      <p class="fine" style="margin:0 0 8px">A link that shows your places and days, but can’t change anything. No essentials, no money.</p>
+      <div class="row"><button type="button" class="btn" data-viewlink>Copy view-only link</button></div></div>
+    <div><span class="l golabel">Trip code</span>
       <div class="codebox" id="codeTxt">${esc(sync.fmtCode(code))}</div>
-      <p class="fine" style="margin-top:6px">Treat it like a password: anyone with it can see and change your pins.</p></div>
-    <div><span class="l golabel">Add your phone</span>
-      <p class="fine" style="margin:0 0 8px">Copy this link, send it to yourself (Notes, email, LINE…) and open it on your phone. Or type the code into Sync on the phone.</p>
-      <div class="row"><button type="button" class="btn" data-copy="link">Copy phone link</button><button type="button" class="btn ghost" data-copy="code">Copy code</button></div></div>
-    <div class="row"><button type="button" class="btn ghost" data-syncnow>Sync now</button><button type="button" class="btn ghost" data-unlink>Stop syncing here</button></div>
-    <p class="fine">Pins sync automatically when you make a change, when you come back to the page, and every 30 seconds while it’s open.</p></div>`;
+      <p class="fine" style="margin-top:6px">Treat it like a password: anyone with it can see and change your trip.</p>
+      <div class="row"><button type="button" class="btn ghost" data-copy="code">Copy code</button><button type="button" class="btn ghost" data-syncnow>Sync now</button><button type="button" class="btn ghost" data-unlink>Stop syncing here</button></div></div>
+    <p class="fine">Changes sync by themselves when you make them, when you come back to the app, and every 30 seconds while it’s open.</p></div>
+    ${(h => h ? `<div class="idea">${h}</div>` : '')(spend.syncHTML())}
+    ${offlineHTML()}`;
 }
 async function copyText(txt, what) {
   try { await navigator.clipboard.writeText(txt); toast(`${what} copied`); }
@@ -2284,80 +2060,6 @@ map.on('click', e => {
   bounceId = id; renderMap();
 });
 
-/* ---------- Google Maps links / coordinates ---------- */
-function parseLoc(raw) {
-  const s = String(raw || '').trim(); if (!s) return null;
-  let name = '';
-  const pm = s.match(/\/place\/([^/@?]+)/);
-  if (pm) { try { name = decodeURIComponent(pm[1].replace(/\+/g, ' ')); } catch { name = pm[1].replace(/\+/g, ' '); } }
-  const ok = (a, b) => isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180;
-  let m;
-  if ((m = s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/))) { const a = +m[1], b = +m[2]; if (ok(a, b)) return { lat: a, lng: b, name, exact: true }; }
-  if ((m = s.match(/[?&](?:q|query|ll|destination|center)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i))) { const a = +m[1], b = +m[2]; if (ok(a, b)) return { lat: a, lng: b, name, exact: true }; }
-  if ((m = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/))) { const a = +m[1], b = +m[2]; if (ok(a, b)) return { lat: a, lng: b, name, exact: false }; }
-  const dms = /(\d+)\s*°\s*(\d+)\s*['′]\s*([\d.]+)\s*["″]?\s*([NS])[\s,]+(\d+)\s*°\s*(\d+)\s*['′]\s*([\d.]+)\s*["″]?\s*([EW])/i.exec(s);
-  if (dms) { const a = (+dms[1] + dms[2] / 60 + dms[3] / 3600) * (/s/i.test(dms[4]) ? -1 : 1), b = (+dms[5] + dms[6] / 60 + dms[7] / 3600) * (/w/i.test(dms[8]) ? -1 : 1); if (ok(a, b)) return { lat: a, lng: b, name, exact: true }; }
-  if ((m = s.match(/^\(?\s*(-?\d{1,2}\.\d{3,})\s*[, ]\s*(-?\d{1,3}\.\d{3,})\s*\)?$/))) { const a = +m[1], b = +m[2]; if (ok(a, b)) return { lat: a, lng: b, name, exact: true }; }
-  return null;
-}
-const isShortLink = s => /(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)/i.test(s);
-const isListLink = s => /placelists\/list\/|!11m\d+!2s[A-Za-z0-9_-]{10,}/.test(s);
-const looksLikeLink = s => /https?:\/\//i.test(s) || /google\.[a-z.]+\/maps/i.test(s);
-const SHORT_HELP = 'Short share links can’t be opened yet (the link helper isn’t set up). In Google Maps, long-press the place (phone) or right-click it (computer) and copy the numbers like 18.7877, 98.9934, then paste those.';
-// Phone "Share → Copy" gives text like "Home Chiang Mai Hotel\nhttps://maps.app.goo.gl/AbC". Split it.
-const urlIn = s => (String(s).match(/https?:\/\/[^\s<>"']+/) || [])[0] || '';
-const textBeforeUrl = s => urlIn(s) ? String(s).split(/https?:\/\//)[0].replace(/\s+/g, ' ').trim().slice(0, 80) : '';
-// A place name carried in ?q= / ?query= when the link has no coordinates.
-function linkName(url) {
-  try {
-    const u = new URL(url);
-    const q = u.searchParams.get('q') || u.searchParams.get('query') || '';
-    if (q && !/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(q)) return q.split(',')[0].trim().slice(0, 80);
-  } catch {}
-  return '';
-}
-
-// Short links (maps.app.goo.gl) are opened by the "unfurl" helper on Supabase,
-// because a browser page can't follow Google's redirects itself.
-const linkHelperReady = !!(SUPABASE_URL && SUPABASE_KEY);
-const unfurlCache = new Map();
-async function unfurl(short) {
-  if (unfurlCache.has(short)) return unfurlCache.get(short);
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
-  const headers = { 'Content-Type': 'application/json', apikey: SUPABASE_KEY };
-  if (SUPABASE_KEY.startsWith('eyJ')) headers.Authorization = `Bearer ${SUPABASE_KEY}`;
-  try {
-    const res = await fetch(`${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/unfurl`, { method: 'POST', headers, body: JSON.stringify({ url: short }), signal: ctl.signal });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const e = new Error(body.error || body.message || `HTTP ${res.status}`); e.status = res.status; throw e;
-    }
-    unfurlCache.set(short, body);
-    return body;
-  } finally { clearTimeout(t); }
-}
-function unfurlError(e) {
-  if (e.status === 404) return 'The link helper isn’t installed on Supabase yet. See “Share links” in the README.';
-  if (e.status === 401 || e.status === 403) return 'The link helper refused the request. In Supabase, turn off JWT verification for the “unfurl” function.';
-  if (e.name === 'AbortError' || e instanceof TypeError) return navigator.onLine
-    ? 'Couldn’t open that link. If the link helper isn’t set up on Supabase yet, see “Share links” in the README.'
-    : 'You’re offline. Share links need a connection; pasted coordinates work offline.';
-  return 'Couldn’t open that link: ' + e.message;
-}
-// Resolve any pasted text (coords, full link, short link, share text) to {loc, name}.
-async function resolvePasted(text) {
-  const direct = parseLoc(text);
-  const pre = textBeforeUrl(text);
-  if (direct) return { loc: { ...direct, name: direct.name || pre }, name: direct.name || pre };
-  const link = urlIn(text) || text.trim();
-  if (!isShortLink(link) && !isListLink(link)) return { loc: null, name: pre || linkName(link) };
-  const got = await unfurl(link);
-  if (got.list) return { list: got.list };
-  const full = got.url || '';
-  const loc = parseLoc(full);
-  const name = (loc && loc.name) || pre || linkName(full);
-  return { loc: loc ? { ...loc, name } : null, name };
-}
 let linkJob = { key: '', state: 'idle', loc: null, name: '', msg: '' };
 function startLinkJob(text) {
   const key = text.trim();
@@ -2376,7 +2078,6 @@ function startLinkJob(text) {
 
 /* ---------- search ---------- */
 const qEl = $('#q'), sres = $('#sres'), qClear = $('#qclear');
-const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 let opts = [], active = -1;
 let osm = { q: '', state: 'idle', results: [] };
 const osmCache = new Map();
@@ -2632,21 +2333,15 @@ $('#addBtn').addEventListener('click', () => { if (mode === 'adding') { setMode(
 $('#bannerCancel').addEventListener('click', () => setMode('browse'));
 const openSync = () => { if (guardEdit(openSync)) return; draft = null; setMode('browse'); view = { kind: 'sync' }; renderMap(); renderPanel(); setSheet('half'); };
 $('#pfoot').addEventListener('click', openSync);
-// Personal spending log: private to this device, never synced or shared (js/expenses.js).
-const spendCtx = () => ({ view, toast, toastAction, copyText, rerender: renderPanel, openBills: () => openBills(), moveSplit });
-// Shared bills for the two travellers (js/bills.js): synced with the trip code, encrypted.
+// Money (js/money.js): one list over the private spending log (js/expenses.js) and the shared bills (js/bills.js).
+const spendCtx = () => ({ view, toast, toastAction, copyText, rerender: renderPanel, openBills: () => openMoney(), moveSplit: () => false });
 const billsCtx = () => ({ view, toast, toastAction, rerender: renderPanel, cats: spend.XCATS, celebrate });
-function openBills() { if (guardEdit(openBills)) return; draft = null; setMode('browse'); view = { kind: 'bills', edit: null }; navMap(); renderPanel(); setSheet('full'); setTimeout(() => bills.syncNow(), SLIDE_MS + 60); }
-// Old "split in two" spending entries become shared bills paid by this device's person.
-function moveSplit(list) {
-  if (!bills.profile()) { openBills(); toast('First say who’s using this device, then move them'); return false; }
-  return bills.addMine(list) > 0;
-}
-const openSpend = () => { if (guardEdit(openSpend)) return; draft = null; setMode('browse'); view = { kind: 'spend', edit: null }; navMap(); renderPanel(); setSheet('full'); };
+const moneyCtx = () => ({ view, toast, toastAction, rerender: renderPanel, celebrate });
+function openMoney() { if (guardEdit(openMoney)) return; draft = null; setMode('browse'); view = { kind: 'money', edit: null }; navMap(); renderPanel(); setSheet('full'); setTimeout(() => bills.syncNow(), SLIDE_MS + 60); }
 document.querySelector('.panel').addEventListener('submit', e => {
-  if (e.target.matches('[data-xform]')) { e.preventDefault(); if (view.kind === 'spend') spend.onSubmit(e.target, spendCtx()); }
+  if (e.target.matches('[data-mform]')) { e.preventDefault(); if (view.kind === 'money') money.onSubmit(e.target, moneyCtx()); }
   if (e.target.matches('[data-tform]')) { e.preventDefault(); tt.onSubmit(e.target, ttCtx()); return; }
-  if (e.target.matches('[data-bform], [data-bsetup]')) { e.preventDefault(); if (view.kind === 'bills') bills.onSubmit(e.target, billsCtx()); }
+  if (e.target.matches('[data-bsetup]')) { e.preventDefault(); if (view.kind === 'money') { bills.onSubmit(e.target, billsCtx()); view.setup = false; renderPanel(); } }
   if (e.target.matches('[data-eform]')) { e.preventDefault(); if (view.kind === 'essentials') ess.onSubmit(e.target, essCtx()); }
 });
 $('#zfit').addEventListener('click', fitAll);
@@ -2655,15 +2350,13 @@ $('#layersBtn').addEventListener('click', openLayersMenu);
 $('#menuBtn').addEventListener('click', openMainMenu);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'browse') setMode('browse'); });
 
-addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.askwrap')) $('#panel > .qsheet-wrap [data-xcancel], #panel > .qsheet-wrap [data-bcancel], #panel > .qsheet-wrap [data-tcancel]')?.click(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.askwrap')) $('#panel > .qsheet-wrap [data-mcancel], #panel > .qsheet-wrap [data-tcancel]')?.click(); });
 document.querySelector('.panel').addEventListener('click', e => {
-  if (e.target.matches?.('.qsheet-wrap')) { e.target.querySelector('[data-xcancel], [data-bcancel], [data-tcancel]')?.click(); return; }
+  if (e.target.matches?.('.qsheet-wrap')) { e.target.querySelector('[data-mcancel], [data-tcancel]')?.click(); return; }
   const t = e.target;
-  if (view.kind === 'list' && listMode === 'time' && tt.onClick(t, ttCtx())) return;
-  if (view.kind === 'spend' && spend.onClick(t, spendCtx())) return;
-  const mny = t.closest('[data-money]');
-  if (mny) { if (mny.dataset.money !== view.kind) (mny.dataset.money === 'spend' ? openSpend : openBills)(); return; }
-  if (view.kind === 'bills' && bills.onClick(t, billsCtx())) return;
+  if (view.kind === 'list' && listMode === 'days' && tt.onClick(t, ttCtx())) return;
+  if (view.kind === 'sync' && spend.onClick(t, spendCtx())) return;
+  if (view.kind === 'money' && (money.onClick(t, moneyCtx()) || bills.onClick(t, billsCtx()))) return;
   const ths = t.closest('[data-theme-set]');
   if (ths) { setTheme(ths.dataset.themeSet, ths); return; }
   const trp = t.closest('[data-trip]');
@@ -2687,6 +2380,12 @@ document.querySelector('.panel').addEventListener('click', e => {
   const lm = t.closest('[data-listmode]');
   if (lm) { applyListMode(lm.dataset.listmode); navMap(); renderPanel(); $('#pbody').scrollTop = 0; return; }
   if (view.kind === 'essentials' && ess.onClick(t, essCtx())) return;
+  const drv = t.closest('[data-edriver]'); if (drv) { ess.showDriver(+drv.dataset.edriver || 0); return; }
+  if (t.closest('[data-openess]')) { openEssentials(); return; }
+  const sst = t.closest('[data-setstay]');
+  if (sst) { const p = places.find(x => x.id === sst.dataset.setstay); if (p) { ess.linkPin(p); renderPanel(); toast(`${shortName(p.name)} is where you stay`); } return; }
+  const ust = t.closest('[data-unstay]');
+  if (ust) { ess.unlinkPin(ust.dataset.unstay); renderPanel(); toast('No longer marked as your stay'); return; }
   if (t.closest('[data-sortstart]')) { startSort(); return; }
   const sd0 = t.closest('[data-sortday]');
   if (sd0 && view.kind === 'sort') { view.day = sd0.dataset.sortday ? +sd0.dataset.sortday : null; renderPanel(); return; }
@@ -2746,16 +2445,16 @@ document.querySelector('.panel').addEventListener('click', e => {
   const mb = t.closest('[data-more]'); if (mb) { openMenu(mb); return; }
   if (t.closest('[data-offline]')) { saveOffline(); return; }
   if (t.closest('[data-viewlink]')) { copyViewLink(); return; }
-  if (t.closest('[data-newcode]')) { sync.setCode(sync.newCode()); renderPanel(); toast('Trip code created. Now add your phone.'); return; }
+  if (t.closest('[data-newcode]')) { sync.setCode(sync.newCode()); autoOffline(); renderPanel(); toast('Trip code created. Now add your phone.'); return; }
   if (t.closest('[data-pastecode]')) { pasteAndJoin(); return; }
   if (t.closest('[data-joinhintoff]')) { try { localStorage.setItem(JOIN_HINT_KEY, '1'); } catch {} renderPanel(); return; }
   if (t.closest('[data-joincode]')) {
     const raw = $('#f-code').value, lm2 = raw.match(/#join=([A-Za-z0-9-]+)/), v = lm2 ? lm2[1] : raw;
     if (!sync.setCode(v)) { toast('That code looks too short. It has 20 letters and numbers.'); $('#f-code').focus(); return; }
-    renderPanel(); toast('Joined. Merging pins…'); return;
+    autoOffline(); renderPanel(); toast('Joined. Merging pins…'); return;
   }
   const cp = t.closest('[data-copy]');
-  if (cp) { cp.dataset.copy === 'link' ? copyText(joinLink(), 'Phone link') : copyText(sync.fmtCode(sync.getCode()), 'Code'); return; }
+  if (cp) { const k = cp.dataset.copy; k === 'link' ? copyText(deviceLink(), 'Link for your device') : k === 'invite' ? copyText(joinLink(), 'Invite link') : copyText(sync.fmtCode(sync.getCode()), 'Code'); return; }
   if (t.closest('[data-syncnow]')) { sync.syncNow(); return; }
   if (t.closest('[data-unlink]')) {
     const row = t.closest('.row');
@@ -2793,8 +2492,7 @@ document.querySelector('.panel').addEventListener('click', e => {
 });
 
 document.querySelector('.panel').addEventListener('change', e => {
-  if (view.kind === 'spend') { spend.onChange(e.target, spendCtx()); return; }
-  if (view.kind === 'bills') { bills.onChange(e.target, billsCtx()); return; }
+  if (view.kind === 'money') { money.onChange(e.target, moneyCtx()); return; }
   const pha = e.target.closest?.('[data-phadd]');
   if (pha && pha.files[0]) { photoToPlace(pha.dataset.phadd, pha.files[0]); return; }
   if (e.target.id === 'trip-start') { saveTrip({ start: e.target.value }); if (listMode === 'today') applyListMode('today'); renderMap(); renderPanel(); return; }
@@ -2834,24 +2532,28 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
   { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
   renderMap(); renderPanel();
   if (places.length) fitAll();
+  // A link for your own devices carries both codes: #join=TRIP&spend=SPENDING. Each module reads its own part.
+  const both = location.hash.match(/^#join=([A-Za-z0-9-]+)&spend=([A-Za-z0-9-]+)$/);
+  if (both) history.replaceState(null, '', location.pathname + location.search + '#join=' + both[1]);
   sync.startSync({
     getPlaces: () => [...places, ...tt.rows(), ...(trip.updatedAt ? [{ ...trip, id: META_ID, name: 'trip settings' }] : [])],
     applyRemote,
     onStatus: renderStatus,
-    onJoined: () => { view = { kind: 'sync' }; draft = null; renderPanel(); toast('This device is now synced with your trip'); },
+    onJoined: () => { view = { kind: 'sync' }; draft = null; renderPanel(); toast(both ? 'This device now has your trip and your spending' : 'This device is now synced with your trip'); autoOffline(); },
   });
+  if (both) history.replaceState(null, '', location.pathname + location.search + '#spend=' + both[2]);
   renderStatus(sync.getStatus());
+  autoOffline();
   sync.onSyncTick(syncPhotos); syncPhotos();
-  ess.startSync({ onChange: () => { if ((view.kind === 'essentials' && !view.edit) || (view.kind === 'list' && listMode === 'time' && !view.tt)) renderPanel(); } });
+  ess.startSync({ onChange: () => { if ((view.kind === 'essentials' && !view.edit) || (view.kind === 'list' && listMode === 'days' && !view.tt)) renderPanel(); } });
   // Shared bills: a remote change refreshes whichever money panel is open.
   bills.startSync({ onChange: local => {
-    if (view.kind === 'bills' && !local) bills.keepForm(renderPanel);
-    else if (view.kind === 'spend') spend.keepForm(renderPanel);
+    if (view.kind === 'money' && !local) money.keepForm(renderPanel);
   } });
   // Private spending sync: its own secret code, never the trip code.
   spend.startSync({
-    onChange: () => { if (view.kind === 'spend') spend.keepForm(renderPanel); },
-    onJoined: () => { draft = null; view = { kind: 'spend', edit: null }; renderPanel(); setSheet('full'); toast('This device now shows your private spending'); },
-    onPrefill: () => { draft = null; view = { kind: 'spend', edit: null }; renderPanel(); setSheet('full'); toast('Added to your private spending'); },
+    onChange: () => { if (view.kind === 'money') money.keepForm(renderPanel); },
+    onJoined: () => { if (both) return; draft = null; view = { kind: 'money', edit: null }; renderPanel(); setSheet('full'); toast('This device now shows your private spending'); },
+    onPrefill: () => { draft = null; view = { kind: 'money', edit: null }; renderPanel(); setSheet('full'); toast('Added to your private spending'); },
   });
 })();

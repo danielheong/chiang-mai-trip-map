@@ -7,7 +7,8 @@ V=$(date +%Y%m%d%H%M)
 sed -E -i '' \
   -e "s#(href=\"css/style\.css)(\?v=[0-9]+)?\"#\1?v=$V\"#" \
   -e "s#(src=\"js/app\.js)(\?v=[0-9]+)?\"#\1?v=$V\"#" index.html
-for f in js/app.js js/sync.js js/expenses.js js/essentials.js js/bills.js js/photos.js; do
-  sed -E -i '' -e "s#from '\./(data|mapstyle|sync|config|expenses|essentials|routing|bills|timetable|photos)\.js(\?v=[0-9]+)?'#from './\1.js?v=$V'#g" "$f"
+# Every local import in every module gets the same stamp (all imports of a module must match).
+for f in js/*.js; do
+  sed -E -i '' -e "s#from '\./([a-z]+)\.js(\?v=[0-9]+)?'#from './\1.js?v=$V'#g" "$f"
 done
 echo "Version stamped: $V"

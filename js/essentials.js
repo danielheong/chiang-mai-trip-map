@@ -5,14 +5,15 @@
 // the trip code and stored under a separate, derived namespace. So every device with the trip
 // code gets it, the server can't read it, and view-only links (which read the pin rows of the
 // real trip code) never include it.
-import { rpc, isConfigured, getCode, onSyncTick } from './sync.js?v=202611292037';
+import { rpc, isConfigured, getCode, onSyncTick } from './sync.js?v=202611302130';
 
 const KEY = 'cm-trip-map-essentials';
 const ROW = '__ess';
 // Bumped when fields are added. An older app version drops fields it doesn't know when it pulls the synced
 // copy, and afterwards the copy looks up to date, so the full one would never come back. A device below this
-// schema takes the server's copy once even when the timestamps are equal. (2 = flight and check-in times, 29 Nov 2026.)
-const SCHEMA_KEY = 'cm-trip-map-essentials-schema', SCHEMA = 2;
+// schema takes the server's copy once even when the timestamps are equal. (2 = flight and check-in times, 29 Nov 2026;
+// 3 = a list of stays, each linked to its pin, 30 Nov 2026.)
+const SCHEMA_KEY = 'cm-trip-map-essentials-schema', SCHEMA = 3;
 const stale = () => { try { return +(localStorage.getItem(SCHEMA_KEY) || 0) < SCHEMA; } catch { return false; } };
 const fresh = () => { try { localStorage.setItem(SCHEMA_KEY, String(SCHEMA)); } catch {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,13 +21,27 @@ const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const date = v => (DATE_RE.test(v) ? v : ''), time = v => (TIME_RE.test(v) ? v : '');
 
+// One stay: a hotel for some nights, linked to its pin on the map (pin = place id, '' = not linked yet).
+const STAY_KEYS = ['name', 'addr', 'thai', 'phone', 'checkIn', 'checkOut', 'checkInTime', 'checkOutTime', 'ref'];
+function cleanStay(x) {
+  x = x && typeof x === 'object' ? x : {};
+  const st = { pin: str(x.pin, 64), name: str(x.name, 80), addr: str(x.addr, 240), thai: str(x.thai, 240), phone: str(x.phone, 40),
+    checkIn: date(x.checkIn), checkOut: date(x.checkOut), checkInTime: time(x.checkInTime), checkOutTime: time(x.checkOutTime), ref: str(x.ref, 60) };
+  return st.pin || st.name || st.addr || st.thai || st.phone || st.checkIn || st.ref ? st : null;
+}
 function clean(d) {
   d = d && typeof d === 'object' ? d : {};
+  // Up to schema 2 there was one stay in flat fields; they become the first stay.
+  const legacy = { name: d.stayName, addr: d.stayAddr, thai: d.stayThai, phone: d.stayPhone, checkIn: d.checkIn, checkOut: d.checkOut, checkInTime: d.checkInTime, checkOutTime: d.checkOutTime, ref: d.stayRef };
+  const stays = (Array.isArray(d.stays) ? d.stays : [legacy]).map(cleanStay).filter(Boolean).slice(0, 8)
+    .sort((a, b) => (a.checkIn || '9') .localeCompare(b.checkIn || '9'));
+  const s0 = stays[0] || {};
   const extra = (Array.isArray(d.extra) ? d.extra : []).map(x => ({ label: str(x?.label, 40), value: str(x?.value, 160) })).filter(x => x.label || x.value).slice(0, 10);
   return {
-    stayName: str(d.stayName, 80), stayAddr: str(d.stayAddr, 240), stayThai: str(d.stayThai, 240), stayPhone: str(d.stayPhone, 40),
-    checkIn: DATE_RE.test(d.checkIn) ? d.checkIn : '', checkOut: DATE_RE.test(d.checkOut) ? d.checkOut : '', stayRef: str(d.stayRef, 60),
-    checkInTime: time(d.checkInTime), checkOutTime: time(d.checkOutTime),
+    stays,
+    // The first stay also in the old flat fields, so an older app version on another device still shows it.
+    stayName: s0.name || '', stayAddr: s0.addr || '', stayThai: s0.thai || '', stayPhone: s0.phone || '',
+    checkIn: s0.checkIn || '', checkOut: s0.checkOut || '', stayRef: s0.ref || '', checkInTime: s0.checkInTime || '', checkOutTime: s0.checkOutTime || '',
     arrive: str(d.arrive, 120), depart: str(d.depart, 120),
     arriveDate: date(d.arriveDate), arriveTime: time(d.arriveTime), departDate: date(d.departDate), departTime: time(d.departTime),
     insurer: str(d.insurer, 160), embassy: str(d.embassy, 80), notes: str(d.notes, 1500),
@@ -44,13 +59,61 @@ function save(next) {
 export function timeline() {
   const d = data, out = [];
   if (d.arriveDate) out.push({ key: 'arrive', date: d.arriveDate, time: d.arriveTime, what: 'Flight lands', sub: d.arrive });
-  if (d.checkIn) out.push({ key: 'checkin', date: d.checkIn, time: d.checkInTime, what: 'Check in', sub: d.stayName });
-  if (d.checkOut) out.push({ key: 'checkout', date: d.checkOut, time: d.checkOutTime, what: 'Check out', sub: d.stayName });
+  for (const st of d.stays) {
+    if (st.checkIn) out.push({ key: 'checkin', date: st.checkIn, time: st.checkInTime, what: 'Check in', sub: st.name });
+    if (st.checkOut) out.push({ key: 'checkout', date: st.checkOut, time: st.checkOutTime, what: 'Check out', sub: st.name });
+  }
   if (d.departDate) out.push({ key: 'depart', date: d.departDate, time: d.departTime, what: 'Flight leaves', sub: d.depart });
   return out;
 }
-const isEmpty = () => !(data.stayName || data.stayAddr || data.stayThai || data.arrive || data.depart || data.extra.length || data.insurer || data.embassy || data.notes || data.stayRef);
-export const summary = () => ({ stayName: data.stayName, empty: isEmpty() });
+const isEmpty = () => !(data.stays.length || data.arrive || data.depart || data.extra.length || data.insurer || data.embassy || data.notes);
+export const summary = () => ({ stayName: data.stays[0]?.name || '', empty: isEmpty() });
+
+/* ---------- stays and their pins (used by the place card, the map and Days) ---------- */
+const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\u0E00-\u0E7F]+/g, ' ').trim();
+export const stays = () => data.stays;
+// The stay a pin belongs to: linked by id, or (not linked yet) by the same name.
+export function stayOfPin(p) {
+  if (!p) return -1;
+  const i = data.stays.findIndex(st => st.pin === p.id);
+  if (i >= 0) return i;
+  return data.stays.findIndex(st => !st.pin && st.name && norm(st.name) === norm(p.name));
+}
+// Which stay a night belongs to (iso date of that day): checked in on or before, checking out after.
+export function stayOn(iso) {
+  if (!DATE_RE.test(iso || '')) return -1;
+  return data.stays.findIndex(st => st.checkIn && st.checkIn <= iso && (!st.checkOut || st.checkOut > iso));
+}
+// "This is where we stay": link the pin to a stay (the first stay without a pin, or a new one).
+export function linkPin(p) {
+  if (stayOfPin(p) >= 0 && data.stays[stayOfPin(p)].pin === p.id) return;
+  const list = data.stays.map(st => ({ ...st }));
+  const i = stayOfPin(p) >= 0 ? stayOfPin(p) : list.findIndex(st => !st.pin);
+  if (i >= 0) { list[i].pin = p.id; if (!list[i].name) list[i].name = p.name; }
+  else list.push({ pin: p.id, name: p.name });
+  save({ ...data, stays: list });
+}
+export function unlinkPin(id) {
+  const list = data.stays.map(st => (st.pin === id ? { ...st, pin: '' } : st));
+  save({ ...data, stays: list });
+}
+const nights = st => (st.checkIn && st.checkOut ? Math.round((Date.parse(st.checkOut) - Date.parse(st.checkIn)) / 864e5) : 0);
+const range = st => {
+  const f = (iso, o) => new Date(iso + 'T00:00:00Z').toLocaleDateString(undefined, { timeZone: 'UTC', ...o });
+  if (!st.checkIn) return '';
+  if (!st.checkOut) return `from ${f(st.checkIn, { day: 'numeric', month: 'short' })}`;
+  const sameMonth = st.checkIn.slice(0, 7) === st.checkOut.slice(0, 7);
+  return `${f(st.checkIn, sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'short' })}–${f(st.checkOut, { day: 'numeric', month: 'short' })}`;
+};
+// The "Where we stay" block on a stay's place card ('' when the pin isn't a stay).
+export function cardHTML(p) {
+  const i = stayOfPin(p); if (i < 0) return '';
+  const st = data.stays[i], n = nights(st);
+  return `<div class="staycard"><span class="badge">Where we stay${range(st) ? ` · ${esc(range(st))}` : ''}${n ? ` · ${n} ${n === 1 ? 'night' : 'nights'}` : ''}</span>
+    ${st.checkInTime || st.checkOutTime ? `<p class="fine">${[st.checkInTime ? `Check-in ${st.checkInTime}` : '', st.checkOutTime ? `Check-out ${st.checkOutTime}` : ''].filter(Boolean).join(' · ')}</p>` : ''}
+    ${st.thai || st.addr ? `<p class="eaddr${st.thai ? ' thai' : ''}"${st.thai ? ' lang="th"' : ''}>${esc(st.thai || st.addr)}</p>` : ''}
+    <div class="row"><button type="button" class="btn primary" data-edriver="${i}">Show to driver</button>${st.phone ? `<a class="btn" href="${tel(st.phone)}">Call</a>` : ''}<button type="button" class="linkbtn sm" data-openess>Booking details</button></div></div>`;
+}
 const when = (dt, tm) => [fmtDate(dt), tm].filter(Boolean).join(' '), fmtDate = d => (d ? new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 const tel = n => `tel:${String(n).replace(/[^0-9+]/g, '')}`;
 
@@ -63,20 +126,22 @@ export function render(head, body, view, ctx) {
     <div class="ptitle" style="margin-top:6px"><h2>Trip essentials</h2><span class="pcount">works offline</span></div>`;
   if (view.edit) { body.innerHTML = formHTML(ctx); return; }
   const d = data, row = (label, value, copy = true) => value ? `<div class="erow"><span class="eyebrow">${label}</span><p>${esc(value)}</p>${copy ? `<button type="button" class="linkbtn sm" data-ecopy="${esc(value)}" data-ewhat="${esc(label)}">Copy</button>` : ''}</div>` : '';
-  const stayPin = ctx.stay;
   let out = '';
   if (isEmpty()) {
     out += `<div class="tnote"><b>Keep the important bits in one place</b>
       <p>Your hotel address (in Thai too, to show a driver), flight times, booking references and who to call. It stays on this device, so it opens without signal.</p>
       <div class="row"><button type="button" class="btn primary" data-eedit>Fill it in</button></div></div>`;
   } else {
-    out += `<section class="esec"><h3 class="ehead">Where I’m staying</h3>
-      ${d.stayName ? `<p class="ename">${esc(d.stayName)}</p>` : ''}
-      ${d.stayAddr ? `<p class="eaddr">${esc(d.stayAddr)}</p>` : ''}
-      ${d.stayThai ? `<p class="eaddr thai" lang="th">${esc(d.stayThai)}</p>` : ''}
-      ${d.stayName || d.stayAddr || d.stayThai ? `<div class="row"><button type="button" class="btn primary" data-edriver>Show to driver</button>${d.stayPhone ? `<a class="btn" href="${tel(d.stayPhone)}">Call ${esc(d.stayPhone)}</a>` : ''}</div>` : ''}
-      ${stayPin ? ctx.goButtons(stayPin) : ''}
-      <div class="egrid">${row('Check-in', [fmtDate(d.checkIn), d.checkInTime].filter(Boolean).join(' · '), false)}${row('Check-out', [fmtDate(d.checkOut), d.checkOutTime].filter(Boolean).join(' · '), false)}${row('Booking ref', d.stayRef)}</div></section>`;
+    d.stays.forEach((st, k) => {
+      const pin = ctx.pin(st.pin) || ctx.pinByName(st.name);
+      out += `<section class="esec"><h3 class="ehead">Where I’m staying${d.stays.length > 1 && range(st) ? ` · ${esc(range(st))}` : ''}</h3>
+      ${st.name ? `<p class="ename">${esc(st.name)}</p>` : ''}
+      ${st.addr ? `<p class="eaddr">${esc(st.addr)}</p>` : ''}
+      ${st.thai ? `<p class="eaddr thai" lang="th">${esc(st.thai)}</p>` : ''}
+      ${st.name || st.addr || st.thai ? `<div class="row"><button type="button" class="btn primary" data-edriver="${k}">Show to driver</button>${st.phone ? `<a class="btn" href="${tel(st.phone)}">Call ${esc(st.phone)}</a>` : ''}</div>` : ''}
+      ${pin ? `${ctx.goButtons(pin)}<p class="fine"><button type="button" class="linkbtn sm" data-open="${esc(pin.id)}">Open on the map</button></p>` : `<p class="fine">Not on the map yet. Add the hotel as a place, then choose <b>This is where we stay</b> on its card.</p>`}
+      <div class="egrid">${row('Check-in', [fmtDate(st.checkIn), st.checkInTime].filter(Boolean).join(' · '), false)}${row('Check-out', [fmtDate(st.checkOut), st.checkOutTime].filter(Boolean).join(' · '), false)}${row('Booking ref', st.ref)}</div></section>`;
+    });
     if (d.arrive || d.depart || d.arriveDate || d.departDate) out += `<section class="esec"><h3 class="ehead">Flights</h3><div class="egrid">${row('Arriving', [d.arrive, when(d.arriveDate, d.arriveTime)].filter(Boolean).join(' · '))}${row('Leaving', [d.depart, when(d.departDate, d.departTime)].filter(Boolean).join(' · '))}</div></section>`;
     if (d.extra.length) out += `<section class="esec"><h3 class="ehead">Bookings</h3><div class="egrid">${d.extra.map(x => row(esc(x.label || 'Booking'), x.value)).join('')}</div></section>`;
   }
@@ -95,19 +160,22 @@ function syncNote() {
 }
 function formHTML(ctx) {
   const d = data, f = (id, label, value, ph = '', attrs = '') => `<div><label class="l" for="e-${id}">${label}</label><input type="text" id="e-${id}" name="${id}" value="${esc(value)}" placeholder="${esc(ph)}" ${attrs}></div>`;
-  const pre = !d.stayName && ctx.stay ? ctx.stay.name : d.stayName;
   const extra = [...d.extra, { label: '', value: '' }];
   return `<form class="form ess" data-eform autocomplete="off">
-    <h3 class="ehead">Where I’m staying</h3>
-    ${f('stayName', 'Name', pre, 'e.g. Himku Hotel')}
-    <div><label class="l" for="e-stayAddr">Address</label><textarea id="e-stayAddr" name="stayAddr" rows="2" placeholder="Street, district, Chiang Mai">${esc(d.stayAddr)}</textarea></div>
-    <div><label class="l" for="e-stayThai">Address in Thai <small class="opt">to show a driver</small></label><textarea id="e-stayThai" name="stayThai" rows="2" lang="th" placeholder="Copy it from your booking email or the hotel’s Google Maps page">${esc(d.stayThai)}</textarea></div>
-    ${f('stayPhone', 'Phone', d.stayPhone, '+66 …', 'inputmode="tel"')}
-    <div class="two"><div><label class="l" for="e-checkIn">Check-in</label><input type="date" id="e-checkIn" name="checkIn" value="${d.checkIn}"></div>
-      <div><label class="l" for="e-checkOut">Check-out</label><input type="date" id="e-checkOut" name="checkOut" value="${d.checkOut}"></div></div>
-    <div class="two"><div><label class="l" for="e-checkInTime">Check-in time</label><input type="time" id="e-checkInTime" name="checkInTime" value="${d.checkInTime}"></div>
-      <div><label class="l" for="e-checkOutTime">Check-out time</label><input type="time" id="e-checkOutTime" name="checkOutTime" value="${d.checkOutTime}"></div></div>
-    ${f('stayRef', 'Booking reference', d.stayRef)}
+    ${[...d.stays, null].map((st0, k) => {
+      const st = st0 || { pin: '', name: !d.stays.length && ctx.stay ? ctx.stay.name : '' }, p = k + '_';
+      const fields = `${f(p + 'name', 'Name', st.name, 'e.g. Himku Hotel')}
+      <div><label class="l" for="e-${p}addr">Address</label><textarea id="e-${p}addr" name="${p}addr" rows="2" placeholder="Street, district, Chiang Mai">${esc(st.addr)}</textarea></div>
+      <div><label class="l" for="e-${p}thai">Address in Thai <small class="opt">to show a driver</small></label><textarea id="e-${p}thai" name="${p}thai" rows="2" lang="th" placeholder="Copy it from your booking email or the hotel’s Google Maps page">${esc(st.thai)}</textarea></div>
+      ${f(p + 'phone', 'Phone', st.phone, '+66 …', 'inputmode="tel"')}
+      <div class="two"><div><label class="l" for="e-${p}checkIn">Check-in</label><input type="date" id="e-${p}checkIn" name="${p}checkIn" value="${st.checkIn || ''}"></div>
+        <div><label class="l" for="e-${p}checkOut">Check-out</label><input type="date" id="e-${p}checkOut" name="${p}checkOut" value="${st.checkOut || ''}"></div></div>
+      <div class="two"><div><label class="l" for="e-${p}checkInTime">Check-in time</label><input type="time" id="e-${p}checkInTime" name="${p}checkInTime" value="${st.checkInTime || ''}"></div>
+        <div><label class="l" for="e-${p}checkOutTime">Check-out time</label><input type="time" id="e-${p}checkOutTime" name="${p}checkOutTime" value="${st.checkOutTime || ''}"></div></div>
+      ${f(p + 'ref', 'Booking reference', st.ref)}<input type="hidden" name="${p}pin" value="${esc(st.pin)}">`;
+      if (st0 || !d.stays.length) return `<h3 class="ehead">Where I’m staying${d.stays.length > 1 ? ` (${k + 1})` : ''}</h3>${fields}${st0 && d.stays.length > 1 ? `<label class="xchk"><input type="checkbox" name="${p}drop"><span>Remove this stay</span></label>` : ''}`;
+      return `<details class="more"><summary>Another stay <small class="opt">changing hotels during the trip?</small></summary><div class="form">${fields}</div></details>`;
+    }).join('')}
     <h3 class="ehead">Flights</h3>
     ${f('arrive', 'Arriving', d.arrive, 'e.g. AK852 from KUL')}
     <div class="two"><div><label class="l" for="e-arriveDate">Lands on</label><input type="date" id="e-arriveDate" name="arriveDate" value="${d.arriveDate}"></div>
@@ -133,8 +201,13 @@ export function onSubmit(form, ctx) {
   const fd = new FormData(form), g = k => String(fd.get(k) || '');
   const extra = [];
   for (let i = 0; i < 12; i++) if (fd.has('xl' + i)) extra.push({ label: g('xl' + i), value: g('xv' + i) });
-  save({ stayName: g('stayName'), stayAddr: g('stayAddr'), stayThai: g('stayThai'), stayPhone: g('stayPhone'), checkIn: g('checkIn'), checkOut: g('checkOut'), stayRef: g('stayRef'),
-    checkInTime: g('checkInTime'), checkOutTime: g('checkOutTime'), arriveDate: g('arriveDate'), arriveTime: g('arriveTime'), departDate: g('departDate'), departTime: g('departTime'),
+  const stays = [];
+  for (let k = 0; k < 10; k++) {
+    const p = k + '_'; if (!fd.has(p + 'name')) continue;
+    if (fd.get(p + 'drop')) continue;
+    stays.push(Object.fromEntries(['pin', ...STAY_KEYS].map(x => [x, g(p + x)])));
+  }
+  save({ stays, arriveDate: g('arriveDate'), arriveTime: g('arriveTime'), departDate: g('departDate'), departTime: g('departTime'),
     arrive: g('arrive'), depart: g('depart'), insurer: g('insurer'), embassy: g('embassy'), notes: g('notes'), extra });
   ctx.view.edit = false; ctx.rerender(); ctx.toast('Essentials saved');
 }
@@ -144,12 +217,13 @@ export function onClick(t, ctx) {
   if (t.closest('[data-ecancel]')) { ctx.view.edit = false; ctx.rerender(); return true; }
   const c = t.closest('[data-ecopy]');
   if (c) { ctx.copyText(c.dataset.ecopy, c.dataset.ewhat || 'Text'); return true; }
-  if (t.closest('[data-edriver]')) { showDriver(); return true; }
+  const dr = t.closest('[data-edriver]');
+  if (dr) { showDriver(+dr.dataset.edriver || 0); return true; }
   return false;
 }
 // Full-screen card with big text, to hold up to a songthaew or taxi driver.
-function showDriver() {
-  const d = data, el = document.createElement('div');
+export function showDriver(i = 0) {
+  const st = data.stays[i] || {}, d = { stayName: st.name, stayThai: st.thai, stayAddr: st.addr, stayPhone: st.phone }, el = document.createElement('div');
   el.className = 'driver'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Address to show a driver');
   el.innerHTML = `<div class="dcard"><span class="dlead" lang="th">กรุณาไปส่งที่</span><span class="dsub">Please take me to</span>
     ${d.stayName ? `<p class="dname">${esc(d.stayName)}</p>` : ''}
