@@ -1,6 +1,6 @@
 // Keeping the map tidy: short pin names, bundling close pins, moving names out of each other's way.
-import { esc } from './util.js?v=202612010106';
-import { svgArt, artOf } from './art.js?v=202612010106';
+import { esc } from './util.js?v=202612010114';
+import { svgArt, artOf } from './art.js?v=202612010114';
 
 let map, mapEl, getSelId = () => null;
 export function setup(m, el, sel) { map = m; mapEl = el; getSelId = sel; }
@@ -39,19 +39,26 @@ export function clusterIcon(g) {
 export const boxHit = (a, b, pad = 2) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
 export const overlapArea = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 export const POS = ['r', 'b', 'l', 't'];
+// Reads every size first and writes every class at the end, so the browser lays the map out once
+// instead of once per name.
 export function declutterLabels() {
   const items = [...mapEl.querySelectorAll('.pinicon, .ideaicon, .tricon.hub')].map(el => ({
-    el, nm: el.querySelector('.nm'), icon: (el.querySelector('.art:not(.back)') || el.querySelector('.ring') || el.querySelector('.tb'))?.getBoundingClientRect(),
+    el, nm: el.querySelector('.nm'), iconEl: el.querySelector('.art:not(.back)') || el.querySelector('.ring') || el.querySelector('.tb'),
     pr: el.classList.contains('sel') ? 3 : el.classList.contains('fav') ? 2 : el.classList.contains('ideaicon') || el.classList.contains('tricon') ? 0 : 1,
   }));
+  // write: back to the default spot
+  for (const it of items) it.nm?.classList.remove('clash', 'pos-b', 'pos-l', 'pos-t');
+  const areas = [...mapEl.querySelectorAll('.arealbl span')];
+  // read: one layout for everything
   const box = mapEl.getBoundingClientRect();
-  const placed = [];
+  for (const it of items) { it.icon = it.iconEl?.getBoundingClientRect(); it.r0 = it.nm && it.icon ? it.nm.getBoundingClientRect() : null; }
+  const areaRects = areas.map(sp => sp.getBoundingClientRect());
+  // work it out
+  const placed = [], cls = new Map();
   const order = [...items].sort((a, b) => (b.pr - a.pr) || ((a.icon?.top || 0) - (b.icon?.top || 0)));
   for (const it of order) {
-    if (!it.nm || !it.icon) continue;
-    it.nm.classList.remove('clash', 'pos-b', 'pos-l', 'pos-t');
-    const r0 = it.nm.getBoundingClientRect();
-    if (!r0.width) continue;
+    const r0 = it.r0;
+    if (!r0 || !r0.width) continue;
     const w = r0.width, h = r0.height, ic = it.icon, cx = (ic.left + ic.right) / 2, cy = (ic.top + ic.bottom) / 2;
     const cand = {
       r: { left: ic.right - 2, right: ic.right - 2 + w, top: cy - h / 2, bottom: cy + h / 2 },
@@ -68,13 +75,13 @@ export function declutterLabels() {
       if (c === 0) { best = k; bestCost = 0; break; }
       if (c < bestCost) { best = k; bestCost = c; }
     }
-    if (bestCost > 0 && it.pr === 0) { it.nm.classList.add('clash'); continue; }
-    if (best !== 'r') it.nm.classList.add('pos-' + best);
+    if (bestCost > 0 && it.pr === 0) { cls.set(it.nm, 'clash'); continue; }
+    if (best !== 'r') cls.set(it.nm, 'pos-' + best);
     placed.push(cand[best]);
   }
   const blockers = [...placed, ...items.map(i => i.icon).filter(Boolean)];
-  for (const sp of mapEl.querySelectorAll('.arealbl span')) {
-    const r = sp.getBoundingClientRect();
-    sp.classList.toggle('clash', blockers.some(b => boxHit(r, b, 4)));
-  }
+  const areaClash = areaRects.map(r => blockers.some(b => boxHit(r, b, 4)));
+  // write: all at once
+  for (const [nm, c] of cls) nm.classList.add(c);
+  areas.forEach((sp, k) => sp.classList.toggle('clash', areaClash[k]));
 }

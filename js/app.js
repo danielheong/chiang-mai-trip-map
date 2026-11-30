@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010106';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010106';
-import * as sync from './sync.js?v=202612010106';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010106';
-import * as spend from './expenses.js?v=202612010106';
-import * as ess from './essentials.js?v=202612010106';
-import * as bills from './bills.js?v=202612010106';
-import * as tt from './timetable.js?v=202612010106';
-import * as money from './money.js?v=202612010106';
-import * as photos from './photos.js?v=202612010106';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010106';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010106';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010106';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010106';
-import * as tidy from './maptidy.js?v=202612010106';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010106';
-import * as tr from './transit.js?v=202612010106';
-import * as off from './offline.js?v=202612010106';
-import { offlineHTML, saveOffline } from './offline.js?v=202612010106';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010106';
-import * as fx from './motion.js?v=202612010106';
-import * as reorder from './reorder.js?v=202612010106';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010114';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010114';
+import * as sync from './sync.js?v=202612010114';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010114';
+import * as spend from './expenses.js?v=202612010114';
+import * as ess from './essentials.js?v=202612010114';
+import * as bills from './bills.js?v=202612010114';
+import * as tt from './timetable.js?v=202612010114';
+import * as money from './money.js?v=202612010114';
+import * as photos from './photos.js?v=202612010114';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010114';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010114';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010114';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010114';
+import * as tidy from './maptidy.js?v=202612010114';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010114';
+import * as tr from './transit.js?v=202612010114';
+import * as off from './offline.js?v=202612010114';
+import { offlineHTML, saveOffline } from './offline.js?v=202612010114';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010114';
+import * as fx from './motion.js?v=202612010114';
+import * as reorder from './reorder.js?v=202612010114';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -324,15 +324,15 @@ function renderDecor() {
     if (taken.some(t => Math.abs(t.x - pt.x) < 56 && Math.abs(t.y - pt.y) < 56)) continue;
     L.marker([m.lat, m.lng], { interactive: false, keyboard: false, zIndexOffset: -950,
       icon: L.divIcon({ className: 'decor landmark', iconSize: [42, 42], iconAnchor: [21, 34],
-        html: `<svg viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${LANDMARK_ART[m.kind]}</g></svg>` }) }).addTo(decorLayer);
+        html: svgArt(LANDMARK_ART[m.kind]) }) }).addTo(decorLayer);
   }
   if (z >= 15 && z <= 17) for (const d of DECOR) {
     L.marker([d.lat, d.lng], { interactive: false, keyboard: false, zIndexOffset: -900,
       icon: L.divIcon({ className: 'decor', iconSize: [30, 30], iconAnchor: [15, 26],
-        html: `<svg viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${DECOR_ART[d.kind]}</g></svg>` }) }).addTo(decorLayer);
+        html: svgArt(DECOR_ART[d.kind]) }) }).addTo(decorLayer);
   }
 }
-map.on('zoomend', renderDecor); renderDecor();
+renderDecor();
 
 function pinIcon(p, extra = '') {
   const sel = (view.kind === 'edit' && draft && draft.id === p.id) || (view.kind === 'detail' && view.id === p.id) ? ' sel' : '';
@@ -352,7 +352,7 @@ function ideaIcon(i) {
 }
 
 // Day buttons by the search box: show one day's pins (or all). The map never moves when the day changes.
-let stopNo = new Map();
+let stopNo = new Map(), pinSig = '';
 const mapDaysEl = $('#mapDays');
 function renderMapDays() {
   const n = tripDays();
@@ -386,9 +386,9 @@ function renderMap() {
         .addTo(ideaLayer);
     }
   }
-  const editingId = view.kind === 'edit' && draft ? draft.id : null;
-  const shown = places.filter(p => (visible(p) || keptExtra(p)) && p.id !== editingId);
-  for (const g of clusterPins(shown)) {
+  const groups = mapGroups();
+  pinSig = groupSig(groups);
+  for (const g of groups) {
     if (g.length === 1) {
       const p = g[0];
       L.marker([p.lat, p.lng], { icon: pinIcon(p, keptExtra(p) ? ' kept' : ''), title: p.name, riseOnHover: true, zIndexOffset: 100 + (p.fav ? 50 : 0) })
@@ -441,7 +441,14 @@ function navMap() {
 }
 
 
-map.on('zoomend', () => renderMap());
+// Zooming only rebuilds the pins when their bundling changes; otherwise the drawn pins are kept
+// (their size follows --ps in CSS) and only the zoom-dependent paintings are redrawn.
+function mapGroups() {
+  const editingId = view.kind === 'edit' && draft ? draft.id : null;
+  return clusterPins(places.filter(p => (visible(p) || keptExtra(p)) && p.id !== editingId));
+}
+function groupSig(gs) { return gs.map(g => g.map(p => p.id).join(',')).join('|'); }
+map.on('zoomend', () => { if (groupSig(mapGroups()) === pinSig) renderDecor(); else renderMap(); });
 map.on('moveend', () => setTimeout(declutterLabels, 0));
 
 /* ---------- panel ---------- */
@@ -665,7 +672,7 @@ function renderPanelInner() {
       </div>` : ''}`;
     if (!n) {
       body.innerHTML = (showJoinHint() ? joinHintHTML() : '') + `<div class="empty">
-        <svg class="art" viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${CATS.see.art}</g></svg>
+        ${svgArt(CATS.see.art, 'art')}
         <h3>No places yet</h3>
         <p>Tap <b>Add a place</b> to search by name, paste a Google Maps link, or drop a pin on the map.</p>
         <p class="fine">Tip: paste the link of a Google Maps saved list to bring in every place at once.</p>
