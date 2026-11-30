@@ -195,7 +195,7 @@ button{cursor:pointer}
 .idea p{margin:0}
 .idea .fine{font-size:13px;color:var(--muted)}
 .dnote{white-space:pre-wrap;background:var(--paper);border-radius:14px;padding:10px 12px;border:1.5px dashed var(--line)}
-.gorow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gorow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .btn.go{padding:10px 12px;font-size:18px}
 .btn.go:first-child{background:var(--c-nature);border-color:color-mix(in srgb,var(--sage-dk) 70%,transparent)}
 .btn.go:last-child{background:var(--c-other);border-color:color-mix(in srgb,#5F8790 70%,transparent)}
@@ -384,7 +384,7 @@ button{cursor:pointer}
 .icons label .dot{width:34px;height:34px}
 .icons input:checked + label{border-color:color-mix(in srgb,var(--ink) 40%,transparent);background:var(--paper-2)}
 .icons input:focus-visible + label,.seg input:focus-visible + label{outline:2.5px dashed var(--accent-dk);outline-offset:1px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .seg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .seg label{border:1.5px solid var(--line);border-radius:10px;padding:3px 9px;font-family:var(--f-hand);font-size:16px;cursor:pointer;background:var(--card);min-width:34px;text-align:center}
 .seg input:checked + label{background:var(--ink);color:var(--paper);border-color:var(--ink)}
@@ -671,7 +671,7 @@ button{cursor:pointer}
 .erow .eyebrow{grid-column:1 / -1;margin-bottom:1px}
 .erow p{margin:0;font-size:14.5px;overflow-wrap:anywhere}
 .linkbtn.sm{font-size:15px}
-.ecalls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ecalls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .ecall{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--paper-2);text-decoration:none;color:var(--ink)}
 .ecall b{font-family:var(--f-body);font-weight:700;font-size:19px;font-variant-numeric:tabular-nums;color:var(--accent-dk)}
 .ecall span{font-size:13px;font-weight:600;line-height:1.2}
@@ -696,7 +696,7 @@ button{cursor:pointer}
 .bills .xtotal.owe{background:var(--c-cafe)}
 .bills .xtotal.owe span{color:var(--ink)}
 .bsettlerow span{font-family:var(--f-body);font-size:14px;font-weight:700;color:var(--ink);flex:1 1 100%}
-.bseg{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.bseg{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
 .bseg legend{padding:0;margin-bottom:4px}
 .bseg label{position:relative;cursor:pointer;min-width:0}
 .bseg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
@@ -1252,3 +1252,11 @@ button.tttime:hover{text-decoration:underline}
 .staycard .badge{justify-self:start;font:700 11px/1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;background:var(--c-stay);color:#2E2A24;padding:5px 8px;border-radius:8px}
 .staycard .fine,.staycard .eaddr{margin:0}
 .staycard .row{align-items:center}
+
+/* ---------- iPhone Safari sizing (30 Nov 2026) ----------
+   Safari can size grid columns and date/time fields by their content and push a screen wider than the phone.
+   Keep fields and sheet headers inside their box. */
+input[type=date],input[type=time]{min-width:0;max-width:100%}
+.qhead .qt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qhead .qx{flex:none}
+#qmenu{max-height:calc(100vh - 16px);overflow-y:auto}

@@ -1,6 +1,6 @@
 // Painted icons for places: category art, custom icons, and the round dot (photo if the place has one).
-import { CATS, EXTRA_ICONS } from './data.js?v=202611302147';
-import * as photos from './photos.js?v=202611302147';
+import { CATS, EXTRA_ICONS } from './data.js?v=202611302152';
+import * as photos from './photos.js?v=202611302152';
 
 export const col = c => `var(--c-${c})`;
 export const artSVG = (c, cls = '') => `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><g filter="url(#wc)">${(CATS[c] || CATS.other).art}</g></svg>`;
