@@ -130,9 +130,8 @@ function dayHTML(d, ctx) {
   const count = all.length ? `${all.length} ${all.length === 1 ? 'stop' : 'stops'}` : 'empty';
   const total = all.length > 1 ? ctx.total(d) : '', n = ctx.n;
   return `<section class="ttday${dd.today ? ' today' : ''}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}">
-    <div class="dayhead"><span class="dnum">Day ${d}</span>${dd.text ? `<span class="ddate">${esc(dd.text)}${dd.today ? ' · <b>Today</b>' : ''}</span>` : ''}
-      <span class="dcount">${span ? `${span} · ` : ''}${count}</span></div>
-    ${ro ? (title ? `<div class="dtitle ro">${esc(title)}</div>` : '') : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}
+    <div class="dayhead"><span class="dnum" aria-label="Day ${d}">${d}</span><i class="ddot" aria-hidden="true"></i>${ro ? `<div class="dtitle ro${title ? '' : ' empty'}">${title ? esc(title) : `Day ${d}`}</div>` : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}</div>
+    <div class="dmeta">${dd.text ? `<span class="ddate">${esc(dd.text)}${dd.today ? ' · <b>Today</b>' : ''}</span>` : ''}<span class="dcount">${span ? `${span} · ` : ''}${count}</span></div>
     ${rows ? `<div class="ttlist">${rows}</div>` : ''}
     ${anytime}
     ${!rows && !loose.length ? `<div class="dayempty"><b>Nothing planned yet</b><span>${ro ? 'This day is still free.' : 'Pick from your places, or leave it free'}</span>${ro ? '' : `<button type="button" class="btn" data-dayadd="${d}">+ Add places</button>`}</div>` : ''}

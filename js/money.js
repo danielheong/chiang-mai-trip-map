@@ -5,8 +5,8 @@
 //     encrypted on the trip code, so both travellers see it.
 // Nothing is stored here; this screen reads both stores and writes each entry to the right one.
 // The baht-per-ringgit rate is one number for both (the most recently changed one wins).
-import * as spend from './expenses.js?v=202611302152';
-import * as bills from './bills.js?v=202611302152';
+import * as spend from './expenses.js?v=202611302359';
+import * as bills from './bills.js?v=202611302359';
 
 const XCATS = spend.XCATS;
 const FILTER_KEY = 'cm-trip-map-money-filter';
@@ -99,19 +99,20 @@ export function render(head, body, view, ctx) {
   const left = budget - spent, pct = v => Math.min(100, Math.max(0, v / (budget || 1) * 100)).toFixed(1);
 
   body.innerHTML = `<div class="form spend money">
-    <div class="xtotal mtotal${budget && left < 0 ? ' over' : ''}">
-      <div class="mcols">
-        ${shared ? `<div class="mcol${square ? '' : mineBal < 0 ? ' owe' : ''}"><span>${square ? 'All square' : mineBal > 0 ? `${esc(n[other])} owes you` : `You owe ${esc(n[other])}`}</span><b class="mbal"><i>฿</i>${square ? '0' : num(Math.round(Math.abs(mineBal)), 0)}</b>${square ? '' : `<small>about ${rm(Math.abs(mineBal) / rate)}</small>`}</div>` : ''}
-        <div class="mcol"><span>You’ve spent${budget ? ` <em>of ${rm(budget)}</em>` : ''}</span><b>${rm(spent)}</b>${budget ? `<small><strong>${left >= 0 ? `${rm(left)} left` : `${rm(-left)} over`}</strong></small>` : ''}</div>
-      </div>
-      ${budget ? `<i class="xbar" role="img" aria-label="${pct(spent)}% of budget spent"><u style="width:${pct(projected)}%"></u><b style="width:${pct(spent)}%"></b></i>` : ''}
-      ${planned.length ? `<small>With what’s planned: ${rm(projected)}${budget ? ` (${projected > budget ? `${rm(projected - budget)} over` : `${rm(budget - projected)} spare`})` : ''}</small>` : ''}
+    <div class="mcard${budget && left < 0 ? ' over' : ''}">
+      ${shared ? `<span class="mlab">balance</span>
+        <b class="mfocal">${square ? 'All square <span class="mnum mbal"><i>฿</i>0</span>' : `${mineBal > 0 ? `${esc(n[other])} owes you` : `You owe ${esc(n[other])}`} <span class="mnum">${baht(Math.round(Math.abs(mineBal)))}</span>`}</b>
+        ${square ? '' : `<small class="mmeta">about ${rm(Math.abs(mineBal) / rate)}${view.settle ? '' : ' · <button type="button" class="linkbtn msettle" data-msettle>settle up</button>'}</small>`}
+        <div class="mspent"><span>you’ve spent <b class="mnum">${rm(spent)}</b></span>${budget ? `<small>of ${rm(budget)}</small>` : ''}</div>`
+      : `<span class="mlab">you’ve spent</span><b class="mfocal"><span class="mnum">${rm(spent)}</span></b>${budget ? `<small class="mmeta">of ${rm(budget)}</small>` : ''}`}
+      ${budget ? `<i class="xbar" role="img" aria-label="${pct(spent)}% of budget spent"><u style="width:${pct(projected)}%"></u><b style="width:${pct(spent)}%"></b></i>
+        <small class="mmeta mleft">${left >= 0 ? `${rm(left)} left` : `<strong>${rm(-left)} over</strong>`}</small>` : ''}
+      ${planned.length ? `<small class="mmeta">With what’s planned: ${rm(projected)}${budget ? ` (${projected > budget ? `${rm(projected - budget)} over` : `${rm(budget - projected)} spare`})` : ''}</small>` : ''}
       ${shared && !square && view.settle
-        ? `<div class="row bsettlerow"><span>Record that ${mineBal > 0 ? `${esc(n[other])} paid you` : `you paid ${esc(n[other])}`} ${baht(r2(Math.abs(mineBal)))}?</span><button type="button" class="btn primary" data-msettleyes>Yes, settled</button><button type="button" class="btn ghost" data-mcancel>Not yet</button></div>`
-        : `<div class="row"><button type="button" class="btn primary" data-madd>+ Add</button>${shared && !square ? '<button type="button" class="btn" data-msettle>Settle up</button>' : ''}</div>`}
+        ? `<div class="row bsettlerow"><span>Record that ${mineBal > 0 ? `${esc(n[other])} paid you` : `you paid ${esc(n[other])}`} ${baht(r2(Math.abs(mineBal)))}?</span><button type="button" class="btn primary" data-msettleyes>Yes, settled</button><button type="button" class="btn ghost" data-mcancel>Not yet</button></div>` : ''}
     </div>
-    ${shared ? `<div class="mfilter qchips" role="radiogroup" aria-label="Show">${[['all', 'All'], ['mine', 'Just mine'], ['shared', 'Shared']].map(([k, t]) => `<label><input type="radio" name="m-filter" value="${k}"${f === k ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`
-      : `<button type="button" class="minvite" data-bsetupgo><b>Splitting with a travel buddy?</b><span>Set up shared bills: who paid, who owes who, one-tap settle up.</span></button>`}
+    <div class="mbar2">${shared ? `<div class="mfilter" role="radiogroup" aria-label="Show">${[['all', 'All'], ['mine', 'Just mine'], ['shared', 'Shared']].map(([k, t]) => `<label><input type="radio" name="m-filter" value="${k}"${f === k ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : ''}<button type="button" class="btn primary madd" data-madd>+ Add</button></div>
+    ${shared ? '' : `<button type="button" class="minvite" data-bsetupgo><b>Splitting with a travel buddy?</b><span>Set up shared bills: who paid, who owes who, one-tap settle up.</span></button>`}
     ${f === 'mine' && (cats.length > 1 || planned.length) ? `<div class="xcats">${cats.map(c => `<div class="xcat"><span>${XCATS[c.k].label}</span><i>${c.plan ? `<u style="width:${(c.plan / top * 100).toFixed(1)}%"></u>` : ''}<b style="width:${c.spent ? Math.max(3, c.spent / top * 100).toFixed(1) : 0}%;background:var(--c-${XCATS[c.k].c})"></b></i><em>${rm(c.spent)}${c.plan ? `<small> / ${num(c.plan, 0)} planned</small>` : ''}</em></div>`).join('')}</div>` : ''}
     ${dates.length ? dates.map(d => {
       const rows = listRows.filter(r => r.date === d).sort((a, b) => b.at - a.at);
@@ -133,7 +134,7 @@ export function render(head, body, view, ctx) {
 function headHTML(withWho) {
   const n = bills.names(), me = bills.meIdx();
   return `<button type="button" class="back" data-back>‹ My places</button>
-    <div class="ptitle" style="margin-top:6px"><h2>Money</h2>${withWho ? `<button type="button" class="bwho" data-bwho aria-label="You are ${esc(n[me])}. Change who uses this device">You: ${esc(n[me])}</button>` : ''}</div>`;
+    <div class="ptitle" style="margin-top:6px"><h2 class="swash">Money</h2>${withWho ? `<button type="button" class="bwho" data-bwho aria-label="You are ${esc(n[me])}. Change who uses this device">You: ${esc(n[me])}</button>` : ''}</div>`;
 }
 
 /* ---------- the add/edit sheet ---------- */

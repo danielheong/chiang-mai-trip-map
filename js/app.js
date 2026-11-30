@@ -2,26 +2,26 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611302152';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611302152';
-import * as sync from './sync.js?v=202611302152';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611302152';
-import * as spend from './expenses.js?v=202611302152';
-import * as ess from './essentials.js?v=202611302152';
-import * as bills from './bills.js?v=202611302152';
-import * as tt from './timetable.js?v=202611302152';
-import * as money from './money.js?v=202611302152';
-import * as photos from './photos.js?v=202611302152';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611302152';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202611302152';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202611302152';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202611302152';
-import * as tidy from './maptidy.js?v=202611302152';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202611302152';
-import * as tr from './transit.js?v=202611302152';
-import * as off from './offline.js?v=202611302152';
-import { offlineHTML, saveOffline } from './offline.js?v=202611302152';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202611302152';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611302359';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611302359';
+import * as sync from './sync.js?v=202611302359';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611302359';
+import * as spend from './expenses.js?v=202611302359';
+import * as ess from './essentials.js?v=202611302359';
+import * as bills from './bills.js?v=202611302359';
+import * as tt from './timetable.js?v=202611302359';
+import * as money from './money.js?v=202611302359';
+import * as photos from './photos.js?v=202611302359';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611302359';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202611302359';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202611302359';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202611302359';
+import * as tidy from './maptidy.js?v=202611302359';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202611302359';
+import * as tr from './transit.js?v=202611302359';
+import * as off from './offline.js?v=202611302359';
+import { offlineHTML, saveOffline } from './offline.js?v=202611302359';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202611302359';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -610,7 +610,7 @@ function renderPanelInner() {
     const ti = todayInfo();
     const sub = listMode === 'today' && ti.state === 'on' ? `Day ${ti.day}${dayDate(ti.day).text ? ' · ' + esc(dayDate(ti.day).text) : ''}`
       : n ? `${n} ${n === 1 ? 'place' : 'places'}${nv ? ` · ${nv} visited` : ''}` : '';
-    head.innerHTML = `<div class="ptitle"><h2>${{ today: 'Today', days: 'Plan', near: 'Near me' }[listMode] || 'My places'}</h2>${sub ? `<span class="pcount">${sub}</span>` : ''}</div>
+    head.innerHTML = `<div class="ptitle"><h2${isPlanMode(listMode) ? ' class="swash"' : ''}>${{ today: 'Today', days: 'Plan', near: 'Near me' }[listMode] || 'My places'}</h2>${sub ? `<span class="pcount">${sub}</span>` : ''}</div>
       ${n ? `<div class="modebar"><div class="modes" role="tablist" aria-label="Views">
         ${(!useTabs() ? [['today', 'Today'], ['type', 'Places'], ['near', 'Near'], ['days', 'Days']] : isPlanMode(listMode) ? [['today', 'Today'], ['days', 'Days']] : [['type', 'Places'], ['near', 'Near me']]).map(([k, t]) => `<button type="button" role="tab" class="mode" data-listmode="${k}" aria-selected="${listMode === k}">${t}</button>`).join('')}</div>
         ${listMode === 'days' ? '' : `<button type="button" class="filterbtn" data-filtertoggle aria-expanded="${filtersOpen}" aria-label="Filter places${fcount ? `, ${fcount} active` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M7 12h10M10 17.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filter</span>${fcount ? `<b>${fcount}</b>` : ''}</button>`}</div>` : ''}

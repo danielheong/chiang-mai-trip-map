@@ -1260,3 +1260,100 @@ input[type=date],input[type=time]{min-width:0;max-width:100%}
 .qhead .qt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qhead .qx{flex:none}
 #qmenu{max-height:calc(100vh - 16px);overflow-y:auto}
+
+/* ---------- More character: Days + Money (30 Nov 2026) ----------
+   A travel-notebook page: one focal thing per screen, red only for the title swash, the main action and "now";
+   other hand-drawn marks in ink; items sit on the paper with dashed rules instead of white cards. */
+:root{
+  --rule:color-mix(in srgb,var(--ink) 18%,transparent);
+  --swash:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8c22-5 52-6 100-2' stroke='%23C13B26' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M60 10.5c14-2 28-2 40-1' stroke='%23C13B26' stroke-width='1.3' fill='none' stroke-linecap='round' opacity='.7'/%3E%3C/svg%3E");
+  --circ:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M14 2.5c6.8-.3 11.6 4.6 11.3 11.2-.3 6.6-5.2 11.4-11.6 11.1C7.4 24.6 2.6 19.8 2.8 13.6 3 7.4 7.6 2.8 15.8 3.4' fill='none' stroke='%232E2A24' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+:root[data-theme="night"]{
+  --swash:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8c22-5 52-6 100-2' stroke='%23F08A75' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M60 10.5c14-2 28-2 40-1' stroke='%23F08A75' stroke-width='1.3' fill='none' stroke-linecap='round' opacity='.7'/%3E%3C/svg%3E");
+  --circ:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M14 2.5c6.8-.3 11.6 4.6 11.3 11.2-.3 6.6-5.2 11.4-11.6 11.1C7.4 24.6 2.6 19.8 2.8 13.6 3 7.4 7.6 2.8 15.8 3.4' fill='none' stroke='%23EFE8D8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+/* the red swash under a screen's title */
+h2.swash{position:relative;padding-bottom:7px}
+h2.swash::after{content:"";position:absolute;left:-4px;bottom:-1px;width:calc(100% + 12px);height:11px;background:var(--swash) no-repeat 0 0/100% 100%;pointer-events:none}
+
+/* switches as written words, the current one underlined */
+.modes{background:none;padding:0;gap:16px;border-radius:0}
+.mode{padding:5px 1px;border-radius:0;font-size:18px;min-height:34px}
+.mode[aria-selected="true"]{background:none;box-shadow:none;color:var(--ink);text-decoration:underline wavy color-mix(in srgb,var(--ink) 75%,transparent) 1.2px;text-underline-offset:6px}
+
+/* Days: each day is a page section, not a box */
+.ttday,.ttday.today{border:0;border-radius:0;background:none;box-shadow:none;padding:14px 2px 10px;margin:4px 0 0}
+.ttday + .ttday{border-top:1.5px dashed var(--rule)}
+.tt.ttcols .ttday + .ttday{border-top:0;border-left:1.5px dashed var(--rule);padding-left:14px}
+.ttday .dayhead{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;border:0;padding:0;margin:0}
+.ttday .dnum,:root[data-theme="night"] .ttday .dnum{flex:none;width:28px;height:28px;display:grid;place-items:center;padding-top:1px;
+  font:17px/1 var(--f-hand);letter-spacing:0;text-transform:none;color:var(--ink);background:var(--circ) no-repeat center/100% 100%}
+.ttday .ddot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--dc)}
+.ttday .dtitle{flex:1;min-width:0;margin:0;padding:2px 0;font-size:20px;line-height:1.2}
+.ttday .dtitle.empty{font-size:17px;color:var(--muted)}
+.ttday .dtitle-in{flex:1;min-width:0}
+.dmeta{display:flex;flex-wrap:wrap;gap:0 5px;margin:1px 0 6px 36px;font:12.5px/1.4 var(--f-body);color:var(--muted)}
+.dmeta .ddate{font:inherit;color:inherit}
+.dmeta .ddate b,:root[data-theme="night"] .dmeta .ddate b{color:var(--act);font-weight:700;text-decoration:none}
+.dmeta .ddate + .dcount::before{content:"· "}
+.ttday .dcount{font:inherit;font-weight:400;margin:0}
+.ttday .ttrow{grid-template-columns:44px minmax(0,1fr)}
+.ttday .ttrow.hasmv{grid-template-columns:44px minmax(0,1fr) auto}
+.ttday .ttrail{display:none}
+.ttday .ttcard,.ttday .ttcard.entry{background:none;border:0;border-radius:0;border-bottom:1.3px dashed var(--rule);margin:0;padding:8px 2px}
+.ttday .ttlist > .ttrow:last-child .ttcard,.ttday .ttany > .ttrow:last-child .ttcard{border-bottom:0}
+.ttday .ttcard.essi{border:1.5px dashed color-mix(in srgb,var(--ink) 35%,transparent);border-radius:12px;margin:5px 0;padding:6px 10px}
+.ttday .tttime,.ttday button.tttime{font:600 12.5px/1.2 var(--f-body);color:var(--muted);padding:0;align-self:center}
+.ttday .tttime small{font-size:11px}
+.ttday .ttany .tttime,.ttday .ttany button.tttime{padding-top:0}
+.ttday button.tttime.none{font:15px/1.2 var(--f-hand);color:var(--muted);text-decoration:underline dotted;text-underline-offset:3px}
+.ttday .ttnote .ttmid{font:15px/1.2 var(--f-hand);color:var(--muted);padding:1px 0 2px 4px}
+.ttday .ttleg .ttmid::before{content:"~ ";letter-spacing:0}
+.ttday .ttfree .ttmid{font-style:normal;color:var(--muted)}
+.ttday .ttfree .ttmid::before{content:"~ "}
+.ttday .ttclash .ttmid{color:var(--danger)}
+.ttday .ttany{border-top:0;margin-top:6px;padding-top:0}
+.ttday .ttany .eyebrow{font:15px/1.3 var(--f-hand);letter-spacing:0;text-transform:none;color:var(--muted);margin:0 0 0 50px}
+.ttday .daytotal{margin:8px 0 0 50px;font-weight:400}
+.ttday .dayact{gap:2px 16px;margin:4px 0 0 48px}
+.ttday .dayact .tchip{border:0;padding:4px 1px;min-height:32px;font-size:16px;color:var(--muted);text-decoration:underline dotted;text-underline-offset:4px;background:none}
+.ttday .dayact .tclear{margin-left:0}
+
+/* Money: the balance is the one number that leads */
+.mcard{position:relative;display:grid;gap:1px;margin:8px 3px 4px;padding:14px 16px;background:color-mix(in srgb,var(--gold) 16%,var(--card));box-shadow:0 6px 16px rgba(74,64,54,.10);min-width:0}
+:root[data-theme="night"] .mcard{background:color-mix(in srgb,var(--gold) 9%,var(--card));box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.mcard::before,.mcard::after{content:"";position:absolute;pointer-events:none;inset:-2px -1px -1px -2px;border:1.4px solid color-mix(in srgb,var(--ink) 70%,transparent);border-radius:3px 6px 4px 5px;transform:rotate(-.35deg)}
+.mcard::after{inset:-1px -3px -3px -1px;border-width:1px;border-color:color-mix(in srgb,var(--ink) 28%,transparent);transform:rotate(.45deg)}
+.mlab{font:16px/1.2 var(--f-hand);color:var(--muted)}
+.mfocal{font:400 clamp(24px,7.6vw,30px)/1.1 var(--f-hand);color:var(--ink);overflow-wrap:anywhere}
+.mnum{white-space:nowrap}
+.mfocal .mbal{color:var(--muted);font-size:.7em;margin-left:4px}
+.mfocal .mbal i{font-style:normal}
+.mmeta{font:12.5px/1.4 var(--f-body);color:var(--muted)}
+.mmeta strong{color:var(--danger)}
+.mcard .msettle{font-size:15px;text-decoration:underline dotted;text-decoration-color:currentColor;text-underline-offset:3px;vertical-align:baseline}
+.mspent{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mspent > span{font:18px/1.2 var(--f-hand)}
+.mspent b{font:700 16px var(--f-body);font-variant-numeric:tabular-nums}
+.mspent small{font-size:12.5px;color:var(--muted)}
+.mcard .xbar{height:13px;margin:8px 0 3px;background:transparent;border:1.3px solid color-mix(in srgb,var(--ink) 55%,transparent);border-radius:var(--wobble)}
+.mcard .xbar b{background:color-mix(in srgb,var(--gold) 85%,transparent);border-radius:0}
+.mcard .xbar u{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 18%,transparent) 0 4px,transparent 4px 8px)}
+.mcard.over .xbar b{background:color-mix(in srgb,var(--danger) 70%,transparent)}
+.mcard .bsettlerow{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mbar2{display:flex;align-items:center;gap:10px;margin:14px 2px 2px}
+.mbar2 .madd{margin-left:auto;padding:5px 16px;flex:none}
+.mfilter,.money .mfilter{display:flex;gap:14px;margin:0;min-width:0;flex-wrap:wrap}
+.mfilter label{position:relative}
+.mfilter input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.mfilter span{display:inline-block;padding:5px 1px;font:17px/1.2 var(--f-hand);color:var(--muted);white-space:nowrap}
+.mfilter input:checked + span{color:var(--ink);text-decoration:underline wavy color-mix(in srgb,var(--ink) 75%,transparent) 1.2px;text-underline-offset:6px}
+.mfilter input:focus-visible + span{outline:2px dashed var(--act);outline-offset:2px}
+.money .group h3{font:16px/1.3 var(--f-hand);letter-spacing:0;text-transform:none;color:var(--muted);margin:16px 4px 0}
+.money .group h3 span{font:600 12.5px var(--f-body)}
+.money .xrow{border-radius:0;border-bottom:1.3px dashed var(--rule)}
+.money .group .xrow:last-child{border-bottom:0}
+.money .xitem{border-radius:8px;padding:8px 4px}
+.money .xamt{font:700 14px/1.3 var(--f-body)}
+.money .xamt small{font-weight:400;font-size:11.5px}
