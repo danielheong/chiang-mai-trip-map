@@ -1,6 +1,6 @@
 // Painted icons for places: category art, custom icons, and the round dot (photo if the place has one).
-import { CATS, EXTRA_ICONS } from './data.js?v=202612010119';
-import * as photos from './photos.js?v=202612010119';
+import { CATS, EXTRA_ICONS } from './data.js?v=202612010124';
+import * as photos from './photos.js?v=202612010124';
 
 export const col = c => `var(--c-${c})`;
 // Painted art is drawn through the watercolour filter once per drawing, then flattened into a plain PNG
@@ -15,14 +15,24 @@ const WC = '<filter id="wc" x="-10%" y="-10%" width="120%" height="120%" color-i
   + '<feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="2" seed="9" result="g"/>'
   + '<feColorMatrix in="g" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -0.9 0.95" result="ga"/>'
   + '<feComposite in="d" in2="ga" operator="in" result="tex"/><feBlend in="tex" in2="d" mode="multiply"/></filter>';
-const PX = 288;
-const painted = new Map();   // art -> { url, svg }
-function flatten(rec) {
+const PX = 288, U = PX / 57.6;   // bitmap px per drawing unit (1 unit = 1 CSS px on a 48 px pin)
+// Pin variants have the pin's shadow (day) or glow (night) baked in, replacing a CSS drop-shadow that Safari
+// also redrew per pin on every size change. They get a wider margin so the glow isn't cut off.
+const FX = {
+  '': { pad: 4.8 },
+  shadow: { pad: 9.6, color: 'rgba(74,64,54,.28)', blur: 1.5, y: 2 },
+  glow: { pad: 9.6, color: 'rgba(255,214,150,.35)', blur: 5, y: 0 },
+};
+const painted = new Map();   // art|fx -> { url, svg }
+function flatten(rec, fx) {
+  const f = FX[fx], size = Math.round((48 + 2 * f.pad) * U), off = (f.pad - 4.8) * U;
   const img = new Image();
   img.onload = () => {
     try {
-      const c = document.createElement('canvas'); c.width = c.height = PX;
-      c.getContext('2d').drawImage(img, 0, 0, PX, PX);
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const g = c.getContext('2d');
+      if (f.color) { g.shadowColor = f.color; g.shadowBlur = f.blur * U; g.shadowOffsetY = f.y * U; }
+      g.drawImage(img, off, off, PX, PX);
       c.toBlob(b => {
         if (!b) return;
         const png = URL.createObjectURL(b);
@@ -31,23 +41,59 @@ function flatten(rec) {
       }, 'image/png');
     } catch { /* canvas refused: keep the SVG picture */ }
   };
-  img.src = rec.svg;
+  img.src = rec.svgPlain;
 }
-export function artURL(art) {
-  let rec = painted.get(art);
+const svgDoc = (art, pad) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-pad} ${48 + 2 * pad} ${48 + 2 * pad}" width="${Math.round((48 + 2 * pad) * U)}" height="${Math.round((48 + 2 * pad) * U)}"><defs>${WC}</defs><g filter="url(#wc)">${art}</g></svg>`;
+const blobURL = svg => { try { return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); } catch { return 'data:image/svg+xml,' + encodeURIComponent(svg); } };
+export function artURL(art, fx = '') {
+  const key = fx + '|' + art;
+  let rec = painted.get(key);
   if (!rec) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4.8 -4.8 57.6 57.6" width="${PX}" height="${PX}"><defs>${WC}</defs><g filter="url(#wc)">${art}</g></svg>`;
-    let url;
-    try { url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); }
-    catch { url = 'data:image/svg+xml,' + encodeURIComponent(svg); }
-    rec = { url, svg: url };
-    painted.set(art, rec);
-    flatten(rec);
+    const shown = blobURL(svgDoc(art, FX[fx].pad));   // shown until the PNG is ready (no shadow yet, same size)
+    rec = { url: shown, svg: shown, svgPlain: fx ? artURL.plainSVG(art) : shown };
+    painted.set(key, rec);
+    flatten(rec, fx);
   }
   return rec.url;
 }
+artURL.plainSVG = art => { artURL(art); return painted.get('|' + art).svg; };
 // Flatten drawings ahead of time (called at start-up with every category, icon and landmark drawing).
-export function prepaint(arts) { for (const a of arts) if (a) artURL(a); }
+export function prepaint(arts) { const fx = pinFx(); for (const a of arts) if (a) { artURL(a); artURL(a, fx); } }
+const pinFx = () => document.documentElement.dataset.theme === 'night' ? 'glow' : 'shadow';
+// A map pin's drawing, with its shadow (or night glow) already painted in.
+export const pinArt = (art, cls = 'art') => { const p = FX[pinFx()].pad, w = 48 + 2 * p; return `<svg class="${cls} baked" viewBox="0 0 48 48" aria-hidden="true"><image href="${artURL(art, pinFx())}" x="${-p}" y="${-p}" width="${w}" height="${w}"/></svg>`; };
+
+// The paper textures (--grain, --wash in style.css) are SVG noise filters too, laid over the whole screen
+// (the map's paper overlay is also blended). Each is flattened into a PNG once per theme and set on <html>.
+const tex = new Map();
+export function flattenTextures() {
+  const root = document.documentElement, theme = root.dataset.theme;
+  for (const [name, scale] of [['--grain', 2], ['--wash', 1]]) {
+    root.style.removeProperty(name);
+    const v = getComputedStyle(root).getPropertyValue(name).trim();
+    if (tex.has(v)) { root.style.setProperty(name, tex.get(v)); continue; }
+    const m = v.match(/^url\((['"]?)(data:image\/svg\+xml,[\s\S]*)\1\)$/);
+    if (!m) continue;
+    let src = m[2]; const wh = src.match(/width='(\d+)' height='(\d+)'/);
+    if (!wh) continue;
+    const w = +wh[1] * scale, h = +wh[2] * scale;
+    src = src.replace(wh[0], `width='${w}' height='${h}' viewBox='0 0 ${wh[1]} ${wh[2]}'`);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        c.toBlob(b => {
+          if (!b) return;
+          const css = `url("${URL.createObjectURL(b)}")`;
+          tex.set(v, css);
+          if (root.dataset.theme === theme) root.style.setProperty(name, css);
+        }, 'image/png');
+      } catch {}
+    };
+    img.src = src;
+  }
+}
 export const svgArt = (art, cls = '') => `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><image href="${artURL(art)}" x="-4.8" y="-4.8" width="57.6" height="57.6"/></svg>`;
 export const artSVG = (c, cls = '') => svgArt((CATS[c] || CATS.other).art, cls);
 

@@ -1,6 +1,6 @@
 // Keeping the map tidy: short pin names, bundling close pins, moving names out of each other's way.
-import { esc } from './util.js?v=202612010119';
-import { svgArt, artOf } from './art.js?v=202612010119';
+import { esc } from './util.js?v=202612010124';
+import { pinArt, artOf } from './art.js?v=202612010124';
 
 let map, mapEl, getSelId = () => null;
 export function setup(m, el, sel) { map = m; mapEl = el; getSelId = sel; }
@@ -30,7 +30,7 @@ export function clusterIcon(g) {
   const lead = g[0], more = g.length - 1;
   return L.divIcon({
     className: 'pinicon cluster', iconSize: [48, 48], iconAnchor: [24, 44],
-    html: `<div class="pin">${svgArt(artOf(g[1]), 'art back')}${svgArt(artOf(lead), 'art')}<span class="count">${g.length}</span><span class="nm">${esc(shortName(lead.name))} <i>+${more}</i></span></div>`,
+    html: `<div class="pin">${pinArt(artOf(g[1]), 'art back')}${pinArt(artOf(lead))}<span class="count">${g.length}</span><span class="nm">${esc(shortName(lead.name))} <i>+${more}</i></span></div>`,
   });
 }
 // Keep every pin name, but move it to a side of its icon that has room:

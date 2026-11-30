@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010119';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010119';
-import * as sync from './sync.js?v=202612010119';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010119';
-import * as spend from './expenses.js?v=202612010119';
-import * as ess from './essentials.js?v=202612010119';
-import * as bills from './bills.js?v=202612010119';
-import * as tt from './timetable.js?v=202612010119';
-import * as money from './money.js?v=202612010119';
-import * as photos from './photos.js?v=202612010119';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010119';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010119';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint } from './art.js?v=202612010119';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010119';
-import * as tidy from './maptidy.js?v=202612010119';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010119';
-import * as tr from './transit.js?v=202612010119';
-import * as off from './offline.js?v=202612010119';
-import { offlineHTML, saveOffline } from './offline.js?v=202612010119';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010119';
-import * as fx from './motion.js?v=202612010119';
-import * as reorder from './reorder.js?v=202612010119';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010124';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010124';
+import * as sync from './sync.js?v=202612010124';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010124';
+import * as spend from './expenses.js?v=202612010124';
+import * as ess from './essentials.js?v=202612010124';
+import * as bills from './bills.js?v=202612010124';
+import * as tt from './timetable.js?v=202612010124';
+import * as money from './money.js?v=202612010124';
+import * as photos from './photos.js?v=202612010124';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010124';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010124';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612010124';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010124';
+import * as tidy from './maptidy.js?v=202612010124';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010124';
+import * as tr from './transit.js?v=202612010124';
+import * as off from './offline.js?v=202612010124';
+import { offlineHTML, saveOffline } from './offline.js?v=202612010124';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010124';
+import * as fx from './motion.js?v=202612010124';
+import * as reorder from './reorder.js?v=202612010124';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -332,6 +332,7 @@ function renderDecor() {
         html: svgArt(DECOR_ART[d.kind]) }) }).addTo(decorLayer);
   }
 }
+flattenTextures();
 prepaint([...Object.values(ICONS).map(i => i.art), ...Object.values(LANDMARK_ART), ...Object.values(DECOR_ART)]);
 renderDecor();
 
@@ -342,7 +343,7 @@ function pinIcon(p, extra = '') {
   return L.divIcon({
     className: `pinicon${sel}${p.fav ? ' fav' : ''}${p.visited ? ' visited' : ''}${fxPin && fxPin.id === p.id ? ' fx-' + fxPin.kind : ''}${extra}`,
     iconSize: [48, 48], iconAnchor: [24, 44],
-    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) && !(dayFocus && p.day !== dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${dayFocus && p.day === dayFocus && stopNo.has(p.id) ? stopNo.get(p.id) : p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
+    html: `<div class="pin"><div class="${bob}">${pinArt(artOf(p))}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) && !(dayFocus && p.day !== dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${dayFocus && p.day === dayFocus && stopNo.has(p.id) ? stopNo.get(p.id) : p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
   });
 }
 function ideaIcon(i) {
@@ -1081,7 +1082,8 @@ function applyTheme() {
   const night = isNight();
   document.documentElement.dataset.theme = night ? 'night' : 'day';
   $('#themeColor').content = night ? '#232838' : '#FAF4E4';
-  if (mapNight !== night) { mapNight = night; base.getMaplibreMap()?.setStyle(night ? nightStyle : watercolorStyle); }
+  if (mapNight !== night) { mapNight = night; base.getMaplibreMap()?.setStyle(night ? nightStyle : watercolorStyle); renderMap(); }
+  flattenTextures();
   applySky();
 }
 // Switch the look. The new one opens out in a circle from the button that was tapped.

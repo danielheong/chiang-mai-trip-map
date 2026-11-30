@@ -1422,3 +1422,9 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 @media (prefers-reduced-motion:reduce){.ttrow.lifted{scale:none;rotate:none}}
 /* a stop's time on Today's rows, beside its number */
 .item .km .ktime{font:700 13px var(--f-body);color:var(--ink);margin-right:6px;font-variant-numeric:tabular-nums}
+
+/* Map pins with their shadow / night glow painted into the picture (pinArt in js/art.js): no CSS
+   drop-shadow, which iPhone Safari redrew for every pin whenever pins changed size. */
+:root .pinicon .art.baked{filter:none}
+:root .pinicon.visited .art.baked{filter:grayscale(.5)}
+:root .pinicon.kept .art.baked{filter:saturate(.8)}
