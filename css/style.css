@@ -1231,10 +1231,14 @@ button.tttime:hover{text-decoration:underline}
 .ttday .dtitle{margin:0 0 4px}
 
 /* ---------- Money: one list (30 Nov 2026, js/money.js) ---------- */
-.mcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
-.mcol{display:grid;align-content:start}
+.mcols{display:flex;flex-wrap:wrap;gap:6px 14px;min-width:0}
+.mcol{display:flex;flex-direction:column;flex:1 1 0;min-width:0}
+.mcol > span{overflow-wrap:anywhere}
+.mcol > span em{display:block;font-size:13px}
+.money,.money > *{min-width:0;max-width:100%}
+.money .xtotal{overflow:hidden}
 .mcol.owe span{color:var(--danger)}
-.mtotal b{font-size:38px}
+.mtotal b{font-size:clamp(28px,8.5vw,38px);white-space:nowrap}
 .money .xtotal b i{font-family:var(--f-hand);font-style:normal;font-weight:400;font-size:.62em;margin-right:3px;vertical-align:.12em}
 .mtotal .row{margin-top:10px}
 .mfilter{margin:12px 0 4px}
