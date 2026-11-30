@@ -2,26 +2,26 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202611302359';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202611302359';
-import * as sync from './sync.js?v=202611302359';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202611302359';
-import * as spend from './expenses.js?v=202611302359';
-import * as ess from './essentials.js?v=202611302359';
-import * as bills from './bills.js?v=202611302359';
-import * as tt from './timetable.js?v=202611302359';
-import * as money from './money.js?v=202611302359';
-import * as photos from './photos.js?v=202611302359';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202611302359';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202611302359';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202611302359';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202611302359';
-import * as tidy from './maptidy.js?v=202611302359';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202611302359';
-import * as tr from './transit.js?v=202611302359';
-import * as off from './offline.js?v=202611302359';
-import { offlineHTML, saveOffline } from './offline.js?v=202611302359';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202611302359';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010027';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010027';
+import * as sync from './sync.js?v=202612010027';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010027';
+import * as spend from './expenses.js?v=202612010027';
+import * as ess from './essentials.js?v=202612010027';
+import * as bills from './bills.js?v=202612010027';
+import * as tt from './timetable.js?v=202612010027';
+import * as money from './money.js?v=202612010027';
+import * as photos from './photos.js?v=202612010027';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010027';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010027';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010027';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010027';
+import * as tidy from './maptidy.js?v=202612010027';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010027';
+import * as tr from './transit.js?v=202612010027';
+import * as off from './offline.js?v=202612010027';
+import { offlineHTML, saveOffline } from './offline.js?v=202612010027';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010027';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -328,7 +328,7 @@ function pinIcon(p, extra = '') {
   return L.divIcon({
     className: `pinicon${sel}${p.fav ? ' fav' : ''}${p.visited ? ' visited' : ''}${fxPin && fxPin.id === p.id ? ' fx-' + fxPin.kind : ''}${extra}`,
     iconSize: [48, 48], iconAnchor: [24, 44],
-    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
+    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${dayFocus && p.day === dayFocus && stopNo.has(p.id) ? stopNo.get(p.id) : p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
   });
 }
 function ideaIcon(i) {
@@ -338,8 +338,30 @@ function ideaIcon(i) {
   });
 }
 
+// Day buttons by the search box: show one day's pins (or all). The map never moves when the day changes.
+let stopNo = new Map();
+const mapDaysEl = $('#mapDays');
+function renderMapDays() {
+  const n = tripDays();
+  mapDaysEl.hidden = !n || MAP_OVERLAY_VIEWS.includes(view.kind);
+  document.querySelector('.mapwrap').classList.toggle('has-mapdays', !mapDaysEl.hidden);
+  if (mapDaysEl.hidden) return;
+  mapDaysEl.innerHTML = `<button type="button" class="mday all" data-mday="" aria-pressed="${!dayFocus}">All</button>`
+    + Array.from({ length: n }, (_, k) => k + 1).map(d => `<button type="button" class="mday" data-mday="${d}" aria-pressed="${dayFocus === d}" style="--dc:${dayColor(d)};--dt:${dayInk(d)}" title="${esc(dayTitle(d) || 'Day ' + d)}"><span>${dayFocus === d ? 'Day ' : ''}${d}</span></button>`).join('');
+}
+function focusDay(d, fit = false) {
+  dayFocus = d || null;
+  renderMap(); if (view.kind === 'list') renderPanel();
+  if (!fit) return;
+  const stops = dayFocus ? places.filter(visible) : places.filter(p => p.day && visible(p));
+  if (stops.length) map.flyToBounds(L.latLngBounds(stops.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 16, duration: .7 });
+}
+mapDaysEl.addEventListener('click', e => { const b = e.target.closest('[data-mday]'); if (b) focusDay(+b.dataset.mday || null); });
+
 function renderMap() {
   clearTimeout(navMapT); mapDrawn = { dayFocus, kind: view.kind };
+  stopNo = new Map(dayFocus ? stopsOf(dayFocus).map((p, i) => [p.id, i + 1]) : []);   // a focused day's pins show their place in the day
+  renderMapDays();
   renderDecor();
   ideaLayer.clearLayers(); pinLayer.clearLayers();
   if (showIdeas && !tagFilter.size) {
@@ -2419,10 +2441,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (sd) { applyListMode('days'); dayFocus = +sd.dataset.seeday; navMap(); renderPanel(); return; }
   const df = t.closest('[data-dayfocus]');
   if (df) {
-    dayFocus = df.dataset.dayfocus ? +df.dataset.dayfocus : null;
-    renderMap(); renderPanel();
-    const stops = dayFocus ? places.filter(visible) : places.filter(p => p.day && visible(p));
-    if (stops.length) map.flyToBounds(L.latLngBounds(stops.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 16, duration: .7 });
+    focusDay(df.dataset.dayfocus ? +df.dataset.dayfocus : null, 'fit' in df.dataset);   // only "Show route" frames the day; day chips leave the map where it is
     return;
   }
   const mv = t.closest('[data-move]');

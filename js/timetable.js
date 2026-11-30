@@ -138,7 +138,7 @@ function dayHTML(d, ctx) {
     ${total ? `<p class="daytotal">${all.length} stops · ${total}</p>` : ''}
     ${ro ? '' : `<div class="dayact" id="dayact-${d}">
       ${rows || loose.length ? `<button type="button" class="tchip" data-dayadd="${d}">+ Add places</button>` : ''}<button type="button" class="tchip" data-tthome="${d}">+ Hotel</button><button type="button" class="tchip" data-ttadd="${d}">+ Add something else</button>
-      ${all.length > 1 ? `<button type="button" class="tchip" data-dayfocus="${ctx.dayFocus === d ? '' : d}">${ctx.dayFocus === d ? 'Show all days' : 'Show route'}</button>` : ''}
+      ${all.length > 1 ? `<button type="button" class="tchip" data-dayfocus="${ctx.dayFocus === d ? '' : d}" data-fit>${ctx.dayFocus === d ? 'Show all days' : 'Show route'}</button>` : ''}
       ${d > 1 ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d - 1}" aria-label="Swap Day ${d} with Day ${d - 1}">↑ Swap with Day ${d - 1}</button>` : ''}
       ${d < n ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d + 1}" aria-label="Swap Day ${d} with Day ${d + 1}">↓ Swap with Day ${d + 1}</button>` : ''}
       <button type="button" class="tclear" data-delday="${d}">Remove day</button></div>`}

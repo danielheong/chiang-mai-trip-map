@@ -1357,3 +1357,32 @@ h2.swash::after{content:"";position:absolute;left:-4px;bottom:-1px;width:calc(10
 .money .xitem{border-radius:8px;padding:8px 4px}
 .money .xamt{font:700 14px/1.3 var(--f-body)}
 .money .xamt small{font-weight:400;font-size:11.5px}
+
+/* ---------- Day buttons on the map (1 Dec 2026) ----------
+   Painted coins in each day's colour by the search box; the chosen one opens into "Day N". The map never moves when the day changes. */
+.mapdays{display:flex;gap:7px;align-items:center;flex:0 1 auto;min-width:0;padding:4px 3px 6px;overflow-x:auto;scrollbar-width:none}
+.mapdays::-webkit-scrollbar{display:none}
+.placing-mode .mapdays{display:none}
+.mday{flex:none;min-width:36px;height:36px;padding:0 10px;display:inline-grid;place-items:center;cursor:pointer;
+  border:1.6px solid #4A4036;border-radius:52% 48% 50% 46%/48% 52% 46% 54%;background:var(--dc);color:var(--dt);
+  font:18px/1 var(--f-hand);box-shadow:0 2px 0 rgba(46,42,36,.45),0 5px 12px rgba(46,42,36,.22);transition:transform .12s ease,box-shadow .12s ease}
+.mday span{display:block;padding-top:1px;white-space:nowrap}
+.mday:hover{transform:translateY(-1px) rotate(-2deg)}
+.mday:active{transform:translateY(2px);box-shadow:0 0 0 rgba(46,42,36,.45),0 2px 5px rgba(46,42,36,.2)}
+.mday.all{background:var(--card);color:var(--ink);padding:0 11px}
+.mday[aria-pressed="true"]{border-radius:var(--wobble);padding:0 15px;box-shadow:0 0 0 3px var(--card),0 0 0 4.6px color-mix(in srgb,var(--ink) 85%,transparent),0 6px 14px rgba(46,42,36,.28)}
+.mday.all[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+.mday:focus-visible{outline:2.5px dashed var(--act);outline-offset:4px}
+@media (max-width:860px){
+  .tl{flex-wrap:wrap;row-gap:2px}
+  .tl .search{flex:1 1 100%;max-width:none}
+  .mapdays{flex:1 1 100%;padding:3px 2px 6px}
+  .mday{min-width:34px;height:34px;font-size:17px}
+  .has-mapdays .fitbtn{top:106px}
+  .has-mapdays .locbtn{top:152px}
+  .has-mapdays .trbtn{top:198px}
+  .has-mapdays .compass{top:108px}
+  .has-mapdays .netpill{top:108px}
+  .has-mapdays .trlegend{top:106px}
+}
+@media (prefers-reduced-motion:reduce){.mday,.mday:hover{transition:none;transform:none}}
