@@ -1386,3 +1386,10 @@ h2.swash::after{content:"";position:absolute;left:-4px;bottom:-1px;width:calc(10
   .has-mapdays .trlegend{top:106px}
 }
 @media (prefers-reduced-motion:reduce){.mday,.mday:hover{transition:none;transform:none}}
+
+/* ---------- Always on the map (1 Dec 2026): stays, the airport… show on every day, a touch quieter than the day's stops ---------- */
+.pinicon.kept .art{opacity:.88;filter:saturate(.8) drop-shadow(0 2px 1.5px rgba(74,64,54,.28))}
+.pinicon.kept .nm{opacity:.85}
+.keeprow{display:flex;align-items:flex-start;gap:9px;margin:2px 2px 0;font:17px/1.25 var(--f-hand);cursor:pointer}
+.keeprow input{flex:none;margin-top:2px}
+.keeprow small{display:block;font:12.5px/1.35 var(--f-body);color:var(--muted)}

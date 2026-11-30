@@ -2,26 +2,26 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010027';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010027';
-import * as sync from './sync.js?v=202612010027';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010027';
-import * as spend from './expenses.js?v=202612010027';
-import * as ess from './essentials.js?v=202612010027';
-import * as bills from './bills.js?v=202612010027';
-import * as tt from './timetable.js?v=202612010027';
-import * as money from './money.js?v=202612010027';
-import * as photos from './photos.js?v=202612010027';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010027';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010027';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010027';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010027';
-import * as tidy from './maptidy.js?v=202612010027';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010027';
-import * as tr from './transit.js?v=202612010027';
-import * as off from './offline.js?v=202612010027';
-import { offlineHTML, saveOffline } from './offline.js?v=202612010027';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010027';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010033';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010033';
+import * as sync from './sync.js?v=202612010033';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010033';
+import * as spend from './expenses.js?v=202612010033';
+import * as ess from './essentials.js?v=202612010033';
+import * as bills from './bills.js?v=202612010033';
+import * as tt from './timetable.js?v=202612010033';
+import * as money from './money.js?v=202612010033';
+import * as photos from './photos.js?v=202612010033';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010033';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010033';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010033';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010033';
+import * as tidy from './maptidy.js?v=202612010033';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010033';
+import * as tr from './transit.js?v=202612010033';
+import * as off from './offline.js?v=202612010033';
+import { offlineHTML, saveOffline } from './offline.js?v=202612010033';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010033';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -139,6 +139,7 @@ function cleanPlace(p) {
     photoAt: Number.isSafeInteger(+p.photoAt) && +p.photoAt > 0 ? +p.photoAt : 0,   // when its photo last changed (js/photos.js)
     time: HHMM.test(p.time) ? p.time : '', end: HHMM.test(p.time) && HHMM.test(p.end) ? p.end : '',   // planned time on its day (Timetable)
     dnote: typeof p.dnote === 'string' ? p.dnote.trim().slice(0, 200) : '',   // a note for this day only (places on several days)
+    keep: p.keep === true ? true : p.keep === false ? false : null,   // always on the map, whatever day is shown (null = automatic: stays)
     copyOf: typeof p.copyOf === 'string' && p.copyOf && p.copyOf !== p.id ? p.copyOf : null,   // another visit of that place (see SHARED)
   };
 }
@@ -146,8 +147,12 @@ function cleanPlace(p) {
    A visit keeps its own day, order, time and visited tick; everything in SHARED is kept the same across the
    family (savePlace), and its photo is the first pin's. Visits stay out of the Places lists, search and the
    all-days map (one pin per spot); a day's lists, route, Today and Timetable treat them as ordinary stops. */
-const SHARED = ['name', 'cat', 'note', 'fav', 'exact', 'lat', 'lng', 'tags', 'icon', 'hours', 'price', 'sorted', 'photoAt', 'ideaId'];
+const SHARED = ['name', 'cat', 'note', 'fav', 'exact', 'lat', 'lng', 'tags', 'icon', 'hours', 'price', 'sorted', 'photoAt', 'ideaId', 'keep'];
 const rootId = p => p.copyOf || p.id;
+// Key places (where you stay, the airport…) stay on the map whichever day is shown. Stays are on unless switched off.
+const isKept = p => p.keep ?? (p.cat === 'stay' || ess.stays().some(st => st.pin === rootId(p)));
+const keptExtra = p => dayFocus != null && !p.copyOf && isKept(p) && !places.some(x => rootId(x) === p.id && x.day === dayFocus)
+  && filters.has(p.cat) && hasTagMatch(p) && !(hideVisited && p.visited) && (!favOnly || p.fav);
 const family = id => places.filter(x => rootId(x) === id);
 const visitDays = p => [...new Set(family(rootId(p)).map(x => x.day).filter(Boolean))].sort((a, b) => a - b);
 const roots = () => places.filter(p => !p.copyOf);
@@ -328,7 +333,7 @@ function pinIcon(p, extra = '') {
   return L.divIcon({
     className: `pinicon${sel}${p.fav ? ' fav' : ''}${p.visited ? ' visited' : ''}${fxPin && fxPin.id === p.id ? ' fx-' + fxPin.kind : ''}${extra}`,
     iconSize: [48, 48], iconAnchor: [24, 44],
-    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${dayFocus && p.day === dayFocus && stopNo.has(p.id) ? stopNo.get(p.id) : p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
+    html: `<div class="pin"><div class="${bob}">${svgArt(artOf(p), 'art')}${heart}${p.visited ? '<span class="vtick" aria-label="Visited">✓</span>' : ''}${p.day && (listMode === 'days' || dayFocus) && !(dayFocus && p.day !== dayFocus) ? `<span class="dbadge" style="background:${dayColor(p.day)}">${dayFocus && p.day === dayFocus && stopNo.has(p.id) ? stopNo.get(p.id) : p.day}</span>` : ''}<span class="nm" title="${esc(p.name)}">${esc(shortName(p.name) || 'New place')}</span></div></div>`,
   });
 }
 function ideaIcon(i) {
@@ -374,11 +379,11 @@ function renderMap() {
     }
   }
   const editingId = view.kind === 'edit' && draft ? draft.id : null;
-  const shown = places.filter(p => visible(p) && p.id !== editingId);
+  const shown = places.filter(p => (visible(p) || keptExtra(p)) && p.id !== editingId);
   for (const g of clusterPins(shown)) {
     if (g.length === 1) {
       const p = g[0];
-      L.marker([p.lat, p.lng], { icon: pinIcon(p), title: p.name, riseOnHover: true, zIndexOffset: 100 + (p.fav ? 50 : 0) })
+      L.marker([p.lat, p.lng], { icon: pinIcon(p, keptExtra(p) ? ' kept' : ''), title: p.name, riseOnHover: true, zIndexOffset: 100 + (p.fav ? 50 : 0) })
         .on('click', () => { if (mode === 'browse') openDetail(p.id, false); })
         .addTo(pinLayer);
     } else {
@@ -683,6 +688,7 @@ function renderPanelInner() {
         <button type="button" class="btn ${p.visited ? 'done' : ''}" data-visit="${esc(p.id)}" aria-pressed="${p.visited}">${p.visited ? '✓ Been here' : 'Mark as visited'}</button>
         <label class="daypick"><span>Plan for</span><select data-setday="${esc(p.id)}" aria-label="Plan for which day">${dayOptions(p.day, p)}</select></label>
       </div>
+      ${viewOnly ? '' : `<label class="keeprow"><input type="checkbox" data-keep="${esc(rootId(p))}"${isKept(p) ? ' checked' : ''}><span>Always on the map <small>shows on every day, like where you stay or the airport</small></span></label>`}
       ${p.note ? `<div><span class="eyebrow">Notes</span><p class="dnote">${esc(p.note)}</p></div>` : ''}
       ${p.hours?.open && p.hours?.close ? `<div><span class="eyebrow">Hours</span><p class="plain">${p.hours.open}–${p.hours.close}${p.hours.closed.length ? ` · closed ${p.hours.closed.map(x => DAYNAMES[x]).join(', ')}` : ''}</p></div>` : ''}
       ${p.tags?.length ? `<div><span class="eyebrow">Tags</span><div class="tgs">${tagChips(p.tags)}</div></div>` : ''}
@@ -822,6 +828,7 @@ function openMenu(btn) {
     ${viewOnly ? '' : it('visit', p.visited ? 'Mark as not visited' : 'Mark as visited', ic('<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'))}
     ${viewOnly ? '' : it('fav', p.fav ? 'Remove must-go' : 'Make must-go', ic('<path d="M12 20.5 4.2 13A4.8 4.8 0 0 1 12 6.8a4.8 4.8 0 0 1 7.8 6.2z" fill="' + (p.fav ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'))}
     ${viewOnly ? '' : `<label class="qi qday">${ic('<rect x="4" y="5.5" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M9 3.5v4M15 3.5v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>')}<span>Plan for</span><select data-setday="${esc(p.id)}" aria-label="Plan ${esc(p.name)} for which day">${dayOptions(p.day, p)}</select></label>`}
+    ${viewOnly ? '' : it('keep', isKept(p) ? 'Only on its own days' : 'Always on the map', ic('<path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5z" fill="' + (isKept(p) ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 13v7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'))}
     ${it('show', 'Show on map', ic('<path d="M12 21s-6.5-6.4-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.6 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.8" r="2.3" fill="currentColor"/>'))}
     <a role="menuitem" class="qi" href="${gmapsDirLink(p)}" target="_blank" rel="noopener">${ic('<path d="M4 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')}<span>Google Maps directions</span></a>
     <a role="menuitem" class="qi" href="${wazeLink(p)}" target="_blank" rel="noopener">${ic('<path d="M4 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')}<span>Waze directions</span></a>
@@ -864,6 +871,7 @@ menuEl.addEventListener('click', e => {
   if (act === 'edit') { openEditor({ ...p }); flyVis([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: .6 }); }
   else if (act === 'visit') { updatePlace(id, { visited: !p.visited }); toast(p.visited ? 'Marked as not visited' : 'Marked as visited ✓'); renderMap(); renderPanel(); }
   else if (act === 'fav') { updatePlace(id, { fav: !p.fav }); toast(p.fav ? 'Removed from must-go' : 'Added to must-go ♥'); renderMap(); renderPanel(); }
+  else if (act === 'keep') { const k = !isKept(p); updatePlace(rootId(p), { keep: k }); toast(k ? 'Always on the map' : 'Only on its own days'); renderMap(); renderPanel(); }
   else if (act === 'show') { openDetail(id, true); }
   else if (act === 'delyes') deleteWithUndo(id);
 });
@@ -2043,7 +2051,7 @@ function openDetail(id, fly = true) {
   const p = places.find(x => x.id === id); if (!p) return;
   draft = null; setMode('browse');
   view = { kind: 'detail', id };
-  if (dayFocus && p.day !== dayFocus) dayFocus = null;   // a place from another day: show the whole map, not an empty one
+  if (dayFocus && p.day !== dayFocus && !isKept(p)) dayFocus = null;   // (a key place is on every day's map, so it keeps the day)   // a place from another day: show the whole map, not an empty one
   renderMap(); renderPanel();
   setSheet('half');
   if (fly) flyVis([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: .6 });
@@ -2513,6 +2521,8 @@ document.querySelector('.panel').addEventListener('click', e => {
 
 document.querySelector('.panel').addEventListener('change', e => {
   if (view.kind === 'money') { money.onChange(e.target, moneyCtx()); return; }
+  const kp = e.target.closest?.('[data-keep]');
+  if (kp) { updatePlace(kp.dataset.keep, { keep: kp.checked }); toast(kp.checked ? 'Always on the map' : 'Only on its own days'); renderMap(); return; }
   const pha = e.target.closest?.('[data-phadd]');
   if (pha && pha.files[0]) { photoToPlace(pha.dataset.phadd, pha.files[0]); return; }
   if (e.target.id === 'trip-start') { saveTrip({ start: e.target.value }); if (listMode === 'today') applyListMode('today'); renderMap(); renderPanel(); return; }
@@ -2547,7 +2557,7 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
   // up to date. Forgetting what the server has makes the next sync take the server's copy on equal timestamps
   // (syncRows treats a row it hasn't seen as the server's); local edits that are newer still go up.
   // 3 = photoAt (29 Nov 2026). 4 = copyOf, a place on more than one day. 5 = dnote, a note per day (both 29 Nov 2026).
-  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 5) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '5'); } } catch {}
+  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 6) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '6'); } } catch {}
   await seedOnFirstVisit();
   { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
   renderMap(); renderPanel();
