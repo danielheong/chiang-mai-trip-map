@@ -91,6 +91,14 @@ export const EXTRA_ICONS = {
      <path d="M4.5 34h39" ${N}/>
      <circle cx="12.5" cy="35.5" r="4" fill="#4A4036"/><circle cx="12.5" cy="35.5" r="1.5" fill="#F7EFE0"/>
      <circle cx="35" cy="35.5" r="4" fill="#4A4036"/><circle cx="35" cy="35.5" r="1.5" fill="#F7EFE0"/>` },
+  plane: { label: 'Airport', art:
+    `<g transform="rotate(45 24 24)">
+     <path d="M20.8 18 6 27v3.6l14.8-4.4zM27.2 18 42 27v3.6l-14.8-4.4z" fill="#9DC3DE" ${K}/>
+     <path d="M6 27v3.6l3-.9v-3.6zM42 27v3.6l-3-.9v-3.6z" fill="#D9604F"/>
+     <path d="M20.9 37.2 15.5 41v2.3l8.5-1.8 8.5 1.8V41l-5.4-3.8z" fill="#9DC3DE" ${K}/>
+     <path d="M24 4.5c2.1 0 3.2 2.6 3.2 5.4v26.6c0 2.6-1.2 4.9-3.2 6.4-2-1.5-3.2-3.8-3.2-6.4V9.9c0-2.8 1.1-5.4 3.2-5.4z" fill="#F7EFE0" ${K}/>
+     <path d="M22.4 10.2c1-.8 2.2-.8 3.2 0" fill="none" stroke="#4A4036" stroke-width="1.1" stroke-linecap="round"/>
+     <path d="M24 30v9.5" stroke="#D9604F" stroke-width="1.6" stroke-linecap="round"/></g>` },
   heart: { label: 'Heart', art:
     `<path d="M24 41 9.5 27A9 9 0 0 1 24 15.2 9 9 0 0 1 38.5 27z" fill="#E58C7E" ${K}/>
      <path d="M15 23.5a4.5 4.5 0 0 1 5-4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>` },

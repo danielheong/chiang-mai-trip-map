@@ -1,7 +1,7 @@
 // Getting around: the transport layer (off by default). Hubs (airport, train, bus terminals) show at any zoom,
 // taxi stands from zoom 14, bus stops from zoom 15. Data: data/transit.json, a snapshot of OpenStreetMap.
-import { $, esc } from './util.js?v=202612010033';
-import { declutterLabels } from './maptidy.js?v=202612010033';
+import { $, esc } from './util.js?v=202612010036';
+import { declutterLabels } from './maptidy.js?v=202612010036';
 
 // Off by default. Hubs (airport, train, bus terminals) show at any zoom, taxi stands from
 // zoom 14, and individual bus stops only as tiny dots from zoom 15, so the map stays calm.
