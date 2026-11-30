@@ -2,27 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010057';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010057';
-import * as sync from './sync.js?v=202612010057';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010057';
-import * as spend from './expenses.js?v=202612010057';
-import * as ess from './essentials.js?v=202612010057';
-import * as bills from './bills.js?v=202612010057';
-import * as tt from './timetable.js?v=202612010057';
-import * as money from './money.js?v=202612010057';
-import * as photos from './photos.js?v=202612010057';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010057';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010057';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010057';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010057';
-import * as tidy from './maptidy.js?v=202612010057';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010057';
-import * as tr from './transit.js?v=202612010057';
-import * as off from './offline.js?v=202612010057';
-import { offlineHTML, saveOffline } from './offline.js?v=202612010057';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010057';
-import * as fx from './motion.js?v=202612010057';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010105';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010105';
+import * as sync from './sync.js?v=202612010105';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010105';
+import * as spend from './expenses.js?v=202612010105';
+import * as ess from './essentials.js?v=202612010105';
+import * as bills from './bills.js?v=202612010105';
+import * as tt from './timetable.js?v=202612010105';
+import * as money from './money.js?v=202612010105';
+import * as photos from './photos.js?v=202612010105';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010105';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010105';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor } from './art.js?v=202612010105';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010105';
+import * as tidy from './maptidy.js?v=202612010105';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010105';
+import * as tr from './transit.js?v=202612010105';
+import * as off from './offline.js?v=202612010105';
+import { offlineHTML, saveOffline } from './offline.js?v=202612010105';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010105';
+import * as fx from './motion.js?v=202612010105';
+import * as reorder from './reorder.js?v=202612010105';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -266,6 +267,10 @@ const pinLayer = L.layerGroup().addTo(map);
 const mapEl = $('#map');
 tidy.setup(map, mapEl, () => view.kind === 'detail' ? view.id : null);
 fx.setupPress();
+reorder.setup($('#pbody'), {
+  enabled: () => !viewOnly && mode === 'browse' && view.kind === 'list' && listMode === 'days' && !view.tt,
+  drop: dropStop,
+});
 tr.setup(map, mapEl, {
   canOpen: () => mode === 'browse',
   open: item => openPreview(item, false),
@@ -1343,6 +1348,7 @@ const essCtx = () => ({ view, toast, copyText, rerender: renderPanel, stay: stay
 const isoOfDay = d => { const t = new Date(trip.start + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + d - 1); return t.toISOString().slice(0, 10); };
 const ttCtx = () => ({
   view, toast, rerender: renderPanel, viewOnly, n: tripDays(), dayFocus, hasStart: !!trip.start,
+  dragHint: !viewOnly && !localStorage.getItem(DRAG_HINT_KEY) && places.filter(p => p.day).length > 1,
   top: daysTop(), bottom: daysBottom(), total: dayTotal,
   // The stay for a given day (hotel entries show its icon and say "Back to …").
   stayFor: d => { const iso = trip.start ? isoOfDay(d) : bkToday(), all = viewOnly ? [] : ess.stays(), i = ess.stayOn(iso), st = all[i >= 0 ? i : 0], pin = stayOf(iso);
@@ -1536,6 +1542,51 @@ function moveStop(id, dir) {
   const now = Date.now();
   items.forEach((x, k) => { if (x.order !== k + 1) Object.assign(x, { order: k + 1, updatedAt: now }); });
   persist(); armFlip(); renderMap(); renderPanel();
+}
+/* Hold-and-drag in Days (js/reorder.js). Timed stops keep the clock: the times stay where they are and the
+   places move through them, each keeping its own length. Into "Any time": the time is cleared. An untimed stop
+   (or one from another day) dropped between timed ones lands there and the time sheet opens for it. */
+const DRAG_HINT_KEY = 'cm-trip-map-draghint';
+const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3);
+const toHHMM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+function dropStop({ id, day, zone, before }) {
+  const p = places.find(x => x.id === id); if (!p || !day) return;
+  try { localStorage.setItem(DRAG_HINT_KEY, '1'); } catch {}
+  if (before === id) return;
+  if (day !== p.day && family(rootId(p)).some(x => x !== p && x.day === day)) { toast(`${shortName(p.name)} is already on Day ${day}`); return; }
+  const src = p.day, now = Date.now(), name = shortName(p.name);
+  if (day === src && zone === 'timed' && p.time) {
+    // swap through the clock slots
+    const timed = stopsOf(day).filter(x => x.time);
+    const slots = timed.map(x => x.time);
+    const list = timed.filter(x => x !== p);
+    const at = before ? list.findIndex(x => x.id === before) : list.length;
+    list.splice(at < 0 ? list.length : at, 0, p);
+    if (list.every((x, i) => x === timed[i])) return;
+    withUndo(() => {
+      list.forEach((x, i) => {
+        if (x.time === slots[i]) return;
+        const len = x.end ? toMin(x.end) - toMin(x.time) : 0;
+        Object.assign(x, { time: slots[i], end: len > 0 ? toHHMM(toMin(slots[i]) + len) : '', updatedAt: now });
+      });
+      resortDay(day); persist(); renderMap(); renderPanel();
+    }, () => `${name} now at ${p.time}`);
+    return;
+  }
+  const ask = zone === 'timed';
+  const list = stopsOf(day).filter(x => x !== p);
+  const at = before ? list.findIndex(x => x.id === before) : list.length;
+  list.splice(at < 0 ? list.length : at, 0, p);
+  const same = day === src && !p.time && list.every((x, i) => x === stopsOf(day)[i]);
+  if (same) return;
+  withUndo(() => {
+    Object.assign(p, { day, time: '', end: '', updatedAt: now });
+    list.forEach((x, i) => { if (x.order !== i + 1) Object.assign(x, { order: i + 1, updatedAt: now }); });
+    resortDay(day); if (src && src !== day) resortDay(src);
+    persist(); renderMap();
+    if (ask) { view.tt = { kind: 'stop', id }; renderPanel(); if (isMobile()) setSheet('full'); }
+    else renderPanel();
+  }, day === src ? (ask ? `Pick a time for ${name}` : `${name} moved`) : `${name} moved to Day ${day}`);
 }
 // Dotted route through a focused day's stops, in order.
 const routeLayer = L.layerGroup().addTo(map);
@@ -1939,7 +1990,7 @@ function keepVisible(ll) {
     tx = e.touches[0].clientX; tyStart = e.touches[0].clientY;
   }, { passive: true });
   panelEl.addEventListener('touchmove', e => {
-    if (mode === 'native') return;
+    if (mode === 'native' || reorder.active()) return;
     const t = e.touches[0], dx = t.clientX - tx, dy = t.clientY - tyStart;
     if (!mode) {
       if (!dx && !dy) return;

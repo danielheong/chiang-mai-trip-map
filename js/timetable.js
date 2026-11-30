@@ -129,7 +129,7 @@ function dayHTML(d, ctx) {
   const span = timed.length ? [...new Set([timed[0].time, timed[timed.length - 1].end || timed[timed.length - 1].time])].join('–') : '';
   const count = all.length ? `${all.length} ${all.length === 1 ? 'stop' : 'stops'}` : 'empty';
   const total = all.length > 1 ? ctx.total(d) : '', n = ctx.n;
-  return `<section class="ttday${dd.today ? ' today' : ''}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}">
+  return `<section class="ttday${dd.today ? ' today' : ''}" data-day="${d}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}">
     <div class="dayhead"><span class="dnum" aria-label="Day ${d}">${d}</span><i class="ddot" aria-hidden="true"></i>${ro ? `<div class="dtitle ro${title ? '' : ' empty'}">${title ? esc(title) : `Day ${d}`}</div>` : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}</div>
     <div class="dmeta">${dd.text ? `<span class="ddate">${esc(dd.text)}${dd.today ? ' · <b>Today</b>' : ''}</span>` : ''}<span class="dcount">${span ? `${span} · ` : ''}${count}</span></div>
     ${rows ? `<div class="ttlist">${rows}</div>` : ''}
@@ -152,6 +152,7 @@ export function body(ctx) {
   out += `<div class="daychips" role="group" aria-label="Show a day">
     <button type="button" class="dchipbtn" data-dayfocus="" aria-pressed="${!ctx.dayFocus}">All days</button>
     ${Array.from({ length: n }, (_, k) => k + 1).map(d => `<button type="button" class="dchipbtn" data-dayfocus="${d}" aria-pressed="${ctx.dayFocus === d}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}"><i></i>Day ${d}</button>`).join('')}</div>`;
+  if (ctx.dragHint) out += `<p class="lnote draghint">Tip: hold a stop, then drag it to another time or day.</p>`;
   const off = ctx.essItems.filter(x => { const d = ctx.dayOfIso(x.date); return !d || d > n; });
   if (ctx.essItems.length && !ctx.hasStart) out += `<p class="lnote">Set when the trip starts (above) to put your flights and check-in on the right day.</p>`;
   const days = ctx.dayFocus ? [ctx.dayFocus] : Array.from({ length: n }, (_, k) => k + 1);
