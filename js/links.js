@@ -1,5 +1,5 @@
 // Pasted Google Maps links, coordinates and share text → a location (short links go through the Supabase "unfurl" helper).
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010105';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010106';
 
 export function parseLoc(raw) {
   const s = String(raw || '').trim(); if (!s) return null;

@@ -1420,3 +1420,5 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 .dropline::before{content:"";position:absolute;left:-2px;top:-6px;width:9px;height:9px;border-radius:50%;background:var(--act)}
 .draghint{margin:4px 2px 0}
 @media (prefers-reduced-motion:reduce){.ttrow.lifted{scale:none;rotate:none}}
+/* a stop's time on Today's rows, beside its number */
+.item .km .ktime{font:700 13px var(--f-body);color:var(--ink);margin-right:6px;font-variant-numeric:tabular-nums}
