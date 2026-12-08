@@ -7,7 +7,7 @@
 // Sync: every bill is encrypted in the browser with a key derived from the trip code and
 // stored under a separate, derived namespace. So devices with the trip code share the bills,
 // the server can't read them, and view-only links never include them.
-import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202612082209';
+import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202612082225';
 
 const KEY = 'cm-trip-map-bills';
 const SET_KEY = 'cm-trip-map-bills-set';       // { names: [a, b], rate, updatedAt }
@@ -58,7 +58,8 @@ function clean(x) {
 }
 function cleanSet(s) {
   const n = Array.isArray(s?.names) ? s.names : [];
-  return { names: [name(n[0]), name(n[1])], rate: +s?.rate > 0.01 && +s?.rate < 1000 ? +s.rate : DEFAULT_RATE, updatedAt: +s?.updatedAt || 0 };
+  return { names: [name(n[0]), name(n[1])], rate: +s?.rate > 0.01 && +s?.rate < 1000 ? +s.rate : DEFAULT_RATE, updatedAt: +s?.updatedAt || 0,
+    renamedAt: +s?.renamedAt || 0 };   // when the names were last changed on purpose (Change names), not set up
 }
 export function load() {
   const raw = read(KEY, []);
@@ -71,12 +72,15 @@ export function load() {
 }
 function store() { write(KEY + '-cur', lastCur); write(SET_KEY, set); return write(KEY, items); }
 function persist() { const ok = store(); schedule(); return ok; }
-function setMe(i) { me = i; if (i == null) { try { localStorage.removeItem(ME_KEY); } catch {} } else write(ME_KEY, { i, name: set.names[i] }); }
-// If the two names arrived from the other device in a different order, follow the name.
+function setMe(i) { me = i; if (i == null) { try { localStorage.removeItem(ME_KEY); } catch {} } else write(ME_KEY, { i, name: set.names[i], at: Date.now() }); }
+// If the two names arrived from the other device in a different order (both set up apart), follow the name.
+// After a deliberate rename (even swapping the two names) each device stays the same person: bills are
+// stored by person, so following the old name there would flip who "you" are.
 function fixMe() {
   if (me == null || !hasNames()) return;
-  const saved = (read(ME_KEY, null)?.name || '').toLowerCase();
+  const m = read(ME_KEY, null), saved = (m?.name || '').toLowerCase();
   if (!saved || saved === set.names[me].toLowerCase()) return;
+  if (set.renamedAt && set.renamedAt > (+m?.at || 0)) { setMe(me); return; }
   const other = 1 - me;
   if (saved === set.names[other].toLowerCase()) setMe(other); else setMe(me);   // else: the name was edited
 }
@@ -172,12 +176,16 @@ export function setupHTML(view) {
     <p>Add who paid; the app keeps the running total, so settling up at the end is one tap.</p>
     <button type="button" class="btn primary" data-bsetupgo>Set up shared bills</button>
     <p class="fine">${syncNote()}</p></div></div>`;
+  // Renaming: this device's person first. The boxes keep their slot (b-n0 = person 0), so bills, who paid and
+  // every share stay exactly as they are; only the names shown change, on both devices.
+  const mine = me ?? 0, order = first ? [0, 1] : [mine, 1 - mine];
+  const box = (i, label) => `<div><label class="l" for="b-n${i}">${label}</label><input class="xin" id="b-n${i}" type="text" maxlength="24" value="${esc(set.names[i])}" autocapitalize="words"></div>`;
   return `<form class="form spend bills" data-bsetup novalidate autocomplete="off">
     <div class="tnote"><b>${first ? 'Who is splitting the bills?' : 'Change the names'}</b>
-      <p>${first ? 'Just the two of you. Type both names once; every device on your trip code then knows them.' : 'Bills stay with the same person, only the name shown changes.'}</p></div>
-    <div><label class="l" for="b-n0">${first ? 'Your name' : 'First person'}</label><input class="xin" id="b-n0" type="text" maxlength="24" value="${esc(set.names[0])}" autocapitalize="words"></div>
-    <div><label class="l" for="b-n1">${first ? 'The other person' : 'Second person'}</label><input class="xin" id="b-n1" type="text" maxlength="24" value="${esc(set.names[1])}" autocapitalize="words"></div>
+      <p>${first ? 'Just the two of you. Type both names once; every device on your trip code then knows them.' : 'Everything you’ve entered stays as it is: who paid, each share and the balance. Only the names shown change, on both phones.'}</p></div>
+    ${first ? box(0, 'Your name') + box(1, 'The other person') : box(order[0], 'Your name <small class="opt">this phone</small>') + `<button type="button" class="linkbtn sm bswapn" data-bswapn>⇅ Swap the two names</button>` + box(order[1], 'Your travel buddy')}
     <div class="row"><button type="submit" class="btn primary">Save</button>${first ? '' : '<button type="button" class="btn ghost" data-bcancel>Cancel</button>'}</div>
+    ${first ? '' : `<p class="fine">If the names are right but this phone is set to the wrong person, <button type="button" class="linkbtn sm" data-bwho>change who uses this phone</button> instead.</p>`}
     ${first ? `<p class="fine">${syncNote()}</p>` : ''}
   </form>`;
 }
@@ -189,7 +197,7 @@ export function pickHTML() {
         ? 'Only change this if it was set wrong. Your private Spending on this device counts the shares of whoever is picked, so each of you should use your own devices.'
         : 'Pick once. This device then knows whose share to count in your private Spending, and who “you” is.'}</p></div>
     <div class="bpick">${[0, 1].map(i => `<button type="button" class="btn${i === me ? ' primary' : ''}" data-bme="${i}">I’m ${esc(set.names[i])}</button>`).join('')}</div>
-    ${switching ? '<div class="row"><button type="button" class="btn ghost" data-bcancel>Cancel</button></div>' : ''}
+    ${switching ? '<div class="row"><button type="button" class="btn ghost" data-bcancel>Cancel</button></div><p class="fine">Name spelled wrong or mixed up? <button type="button" class="linkbtn sm" data-bnames>Change the names</button>: who paid what stays the same.</p>' : ''}
   </div>`;
 }
 
@@ -201,9 +209,10 @@ export function onSubmit(form, ctx) {
     if (!a || !b) { ctx.toast('Type both names'); $(a ? '#b-n1' : '#b-n0').focus(); return; }
     if (a.toLowerCase() === b.toLowerCase()) { ctx.toast('The two names need to be different'); $('#b-n1').focus(); return; }
     const first = !hasNames();
-    set = { ...set, names: [a, b], updatedAt: Date.now() };
+    const now = Date.now();
+    set = { ...set, names: [a, b], updatedAt: now, renamedAt: first ? set.renamedAt : now };
     setMe(first ? 0 : me);
-    ctx.view.names = false; persist(); ctx.rerender(); ctx.toast(first ? `Ready. This device is ${a}’s` : 'Names saved');
+    ctx.view.names = false; persist(); ctx.rerender(); ctx.toast(first ? `Ready. This device is ${a}’s` : `Names saved. You’re ${set.names[me]}; who paid what is unchanged`);
     return;
   }
   const amount = parseNum($('#b-amount').value);
@@ -230,7 +239,8 @@ export function onSubmit(form, ctx) {
 export function onClick(t, ctx) {
   const v = ctx.view;
   if (t.closest('[data-bwho]')) { v.pick = true; v.names = false; ctx.rerender(); return true; }
-  if (t.closest('[data-bnames]')) { v.names = true; ctx.rerender(); return true; }
+  if (t.closest('[data-bnames]')) { v.names = true; v.pick = false; ctx.rerender(); return true; }
+  if (t.closest('[data-bswapn]')) { const a = document.querySelector('#b-n0'), b = document.querySelector('#b-n1'); if (a && b) [a.value, b.value] = [b.value, a.value]; return true; }
   const pick = t.closest('[data-bme]');
   if (pick) { setMe(+pick.dataset.bme); v.pick = false; ctx.rerender(); ctx.toast(`This device is ${set.names[me]}’s`); hooks?.onChange?.(); return true; }
   if (t.closest('[data-bcancel]')) { v.edit = null; v.adding = false; v.pick = false; v.names = false; v.settle = false; v.again = null; ctx.rerender(); return true; }
