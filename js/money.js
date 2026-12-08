@@ -5,8 +5,8 @@
 //     encrypted on the trip code, so both travellers see it.
 // Nothing is stored here; this screen reads both stores and writes each entry to the right one.
 // The baht-per-ringgit rate is one number for both (the most recently changed one wins).
-import * as spend from './expenses.js?v=202612081830';
-import * as bills from './bills.js?v=202612081830';
+import * as spend from './expenses.js?v=202612081835';
+import * as bills from './bills.js?v=202612081835';
 
 const XCATS = spend.XCATS;
 const FILTER_KEY = 'cm-trip-map-money-filter';
@@ -141,7 +141,9 @@ function headHTML(withWho) {
 // What the sheet starts with: an existing entry or bill, a "same again" copy, or a blank one.
 function formFrom(view) {
   const me = bills.meIdx(), ref = view.edit || view.again;
-  const blank = { amount: '', cur: spend.lastCurrency(), what: '', cat: 'food', date: today(), payer: me ?? 0, whose: 'mine', mineAmt: '', plan: false };
+  // + Add on the Shared filter starts as a shared bill split in two (what people expect there); elsewhere as just mine.
+  const onShared = bills.hasNames() && me != null && (view.mf || getFilter()) === 'shared';
+  const blank = { amount: '', cur: spend.lastCurrency(), what: '', cat: 'food', date: today(), payer: me ?? 0, whose: onShared ? 'even' : 'mine', mineAmt: '', plan: false };
   if (!ref) return blank;
   const [k, id] = ref.split(':');
   let f = null;
