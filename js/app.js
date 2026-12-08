@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612082203';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612082203';
-import * as sync from './sync.js?v=202612082203';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612082203';
-import * as spend from './expenses.js?v=202612082203';
-import * as ess from './essentials.js?v=202612082203';
-import * as bills from './bills.js?v=202612082203';
-import * as tt from './timetable.js?v=202612082203';
-import * as money from './money.js?v=202612082203';
-import * as photos from './photos.js?v=202612082203';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612082203';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612082203';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612082203';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612082203';
-import * as tidy from './maptidy.js?v=202612082203';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612082203';
-import * as tr from './transit.js?v=202612082203';
-import * as off from './offline.js?v=202612082203';
-import { offlineHTML, saveOffline } from './offline.js?v=202612082203';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612082203';
-import * as fx from './motion.js?v=202612082203';
-import * as reorder from './reorder.js?v=202612082203';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612082209';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612082209';
+import * as sync from './sync.js?v=202612082209';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612082209';
+import * as spend from './expenses.js?v=202612082209';
+import * as ess from './essentials.js?v=202612082209';
+import * as bills from './bills.js?v=202612082209';
+import * as tt from './timetable.js?v=202612082209';
+import * as money from './money.js?v=202612082209';
+import * as photos from './photos.js?v=202612082209';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612082209';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612082209';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612082209';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612082209';
+import * as tidy from './maptidy.js?v=202612082209';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612082209';
+import * as tr from './transit.js?v=202612082209';
+import * as off from './offline.js?v=202612082209';
+import { offlineHTML, saveOffline } from './offline.js?v=202612082209';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612082209';
+import * as fx from './motion.js?v=202612082209';
+import * as reorder from './reorder.js?v=202612082209';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -753,7 +753,7 @@ function renderPanelInner() {
     <div class="nameline"><div><label class="l" for="f-name">Name</label><input type="text" id="f-name" value="${esc(p.name)}" placeholder="e.g. Hostel near Tha Phae Gate" maxlength="80" required></div>
       <label class="favheart" for="f-fav" title="Must-go"><input type="checkbox" id="f-fav" ${p.fav ? 'checked' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 3.9 12.6A5 5 0 0 1 12 6.4a5 5 0 0 1 8.1 6.2z"/></svg><small>Must-go</small></label></div>
     <div class="photobox" id="photoBox">${photoBoxHTML(p)}</div>
-    <div><span class="l" style="font-weight:800;font-size:13px;display:block;margin-bottom:5px">Type</span>
+    <div><span class="l">Type</span>
       <div class="cats">${CAT_KEYS.map(c => `<input type="radio" name="cat" id="f-cat-${c}" value="${c}" ${p.cat === c ? 'checked' : ''}><label for="f-cat-${c}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</label>`).join('')}</div></div>
     <div><span class="l">Plan for</span>
       <div class="daychips" role="radiogroup" aria-label="Plan for which day">${['', ...Array.from({ length: Math.max(1, tripDays()) }, (_, i) => i + 1)].map(v => `<input type="radio" name="f-day" id="f-day-${v || 0}" value="${v}" ${(p.day || '') === v ? 'checked' : ''}><label for="f-day-${v || 0}"${v ? ` style="--dc:${dayColor(v)}"` : ''}>${v ? `<i></i>Day ${v}` : 'Not planned'}</label>`).join('')}</div>

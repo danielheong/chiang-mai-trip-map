@@ -1436,3 +1436,19 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 .form .mconv .xin{flex:1 1 0;min-width:0;width:100%;text-align:right;padding:5px 10px;min-height:40px;font-family:var(--f-body);font-size:16px}
 .mconv-eq{flex:none;color:var(--muted)}
 .mconv small{flex-basis:100%;text-align:right;font-family:var(--f-body);font-size:12px;color:var(--muted)}
+
+/* Interface check (8 Dec 2026) */
+/* Sheets: rows keep their own height (a height-limited grid squeezed the title row and cut "Edit" off); the sheet scrolls instead. */
+.qsheet{grid-auto-rows:max-content}
+/* Two-way choices (Who paid?) are picked the same way as every other chip: red, light text, day and night. */
+.bseg input:checked + span,:root[data-theme="night"] .bseg input:checked + span{background:var(--act);border-color:var(--act-dk);color:var(--on-act);box-shadow:none}
+.bseg input:checked + span small{color:inherit;opacity:.85}
+/* Typed amounts, rates and dates are numbers: Nunito, like every other amount (the boxes used to take the handwriting of their label). */
+.form .xin{font-family:var(--f-body)}
+/* The balance keeps its handwritten words; the amount itself is a number in Nunito, like "you've spent". */
+.mfocal .mnum{font-family:var(--f-body);font-weight:700;font-size:.9em}
+/* iPhone Safari zooms the page into any entry box under 16px and leaves it zoomed; on phones every box is at least 16px.
+   (Big boxes such as the amount or a place name keep their own larger size.) */
+@media (max-width:860px){
+  input:not([type=radio]):not([type=checkbox]):not([type=range]):not([type=file]):not(.qbig),textarea,select{font-size:max(16px,1em)}
+}
