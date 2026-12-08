@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
 
   if (url.origin === self.location.origin) {
     if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html') || url.pathname.endsWith('.json')) {
-      e.respondWith(networkFirst(req, APP, req.mode === 'navigate' ? './' : null));
+      e.respondWith(networkFirst(req, APP, req.mode === 'navigate' ? './' : null, e));
     } else {
       e.respondWith(cacheFirst(req, APP, true));
     }
@@ -33,19 +33,29 @@ self.addEventListener('fetch', e => {
   if (LIB_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(req, LIBS)); return; }
   if (url.hostname === 'tiles.openfreemap.org') {
     // The tile index (/planet) changes weekly; prefer fresh, fall back to the saved one offline.
-    if (/^\/planet\/?$/.test(url.pathname)) e.respondWith(networkFirst(req, MAP));
+    if (/^\/planet\/?$/.test(url.pathname)) e.respondWith(networkFirst(req, MAP, null, e));
     else e.respondWith(cacheFirst(req, MAP, false, true));
   }
 });
 
-async function networkFirst(req, cacheName, fallbackKey) {
-  const cache = await caches.open(cacheName);
+// Fresh copy when the connection answers quickly; on a slow one (hotel Wi-Fi, patchy mobile data) the saved
+// copy opens after WAIT_MS and the fresh one is still saved for next time, so opening never hangs on the network.
+const WAIT_MS = 1500;
+async function networkFirst(req, cacheName, fallbackKey, ev) {
+  const fresh = fetch(req);
+  // Save the fresh copy alongside; started before any await, so the worker stays alive until it is stored.
+  const store = fresh.then(async res => { if (!res.ok) return; const copy = res.clone(); await (await caches.open(cacheName)).put(fallbackKey && req.mode === 'navigate' ? fallbackKey : req, copy); });   // clone before any await, while the body is unread
+  ev?.waitUntil(store.catch(() => {}));
+  const saved = async () => { const c = await caches.open(cacheName); return await c.match(req, { ignoreSearch: req.mode === 'navigate' }) || (fallbackKey ? await c.match(fallbackKey) : undefined); };
+  const slow = new Promise(r => setTimeout(r, WAIT_MS, 'slow'));
   try {
-    const res = await fetch(req);
-    if (res.ok) cache.put(fallbackKey && req.mode === 'navigate' ? fallbackKey : req, res.clone());
-    return res;
+    const first = await Promise.race([fresh, slow]);
+    if (first !== 'slow') return first;
+    const hit = await saved();
+    if (hit) return hit;
+    return await fresh;
   } catch (err) {
-    const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' }) || (fallbackKey && await cache.match(fallbackKey));
+    const hit = await saved();
     if (hit) return hit;
     throw err;
   }
