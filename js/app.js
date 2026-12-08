@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612010124';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612010124';
-import * as sync from './sync.js?v=202612010124';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612010124';
-import * as spend from './expenses.js?v=202612010124';
-import * as ess from './essentials.js?v=202612010124';
-import * as bills from './bills.js?v=202612010124';
-import * as tt from './timetable.js?v=202612010124';
-import * as money from './money.js?v=202612010124';
-import * as photos from './photos.js?v=202612010124';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612010124';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612010124';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612010124';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612010124';
-import * as tidy from './maptidy.js?v=202612010124';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612010124';
-import * as tr from './transit.js?v=202612010124';
-import * as off from './offline.js?v=202612010124';
-import { offlineHTML, saveOffline } from './offline.js?v=202612010124';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612010124';
-import * as fx from './motion.js?v=202612010124';
-import * as reorder from './reorder.js?v=202612010124';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612081830';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612081830';
+import * as sync from './sync.js?v=202612081830';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612081830';
+import * as spend from './expenses.js?v=202612081830';
+import * as ess from './essentials.js?v=202612081830';
+import * as bills from './bills.js?v=202612081830';
+import * as tt from './timetable.js?v=202612081830';
+import * as money from './money.js?v=202612081830';
+import * as photos from './photos.js?v=202612081830';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612081830';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612081830';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612081830';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612081830';
+import * as tidy from './maptidy.js?v=202612081830';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612081830';
+import * as tr from './transit.js?v=202612081830';
+import * as off from './offline.js?v=202612081830';
+import { offlineHTML, saveOffline } from './offline.js?v=202612081830';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612081830';
+import * as fx from './motion.js?v=202612081830';
+import * as reorder from './reorder.js?v=202612081830';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -499,6 +499,7 @@ function renderPanel() {
   // list can't scroll it away). It only animates in when it newly opens, not on every re-render.
   const qs = $('#pbody .qsheet-wrap');
   if (qs) { if (!hadSheet) qs.classList.add('enter'); $('#panel').appendChild(qs); }
+  else if (hadSheet && (scrollX || scrollY)) scrollTo(0, 0);   // iOS may have shifted the page to show the keyboard's field
   if (rendering) return;
   shownScreen = screenNow();
   if (move) { $('#pbody').scrollTop = move.back ? scrollMemory[shownScreen.key] || 0 : 0; slidePanel(move, old, skyMoves && shownScreen.sky); }
@@ -2007,7 +2008,10 @@ function keepVisible(ll) {
     if (!mode) {
       if (!dx && !dy) return;
       const inList = body.contains(e.target), open = panelEl.dataset.sheet === 'full';
-      mode = Math.abs(dx) > Math.abs(dy) ? (canSwipe(e.target) && swipeStart(tx, e.timeStamp) ? 'swipe' : 'native')  // sideways: change tab, unless a chip row scrolls
+      // The add/edit and time sheets are lifted out of the list onto the panel: there the finger scrolls the
+      // form (and, with the keyboard up, iOS pans the page to reach the buttons), never drags the panel.
+      mode = e.target.closest('.qsheet-wrap') ? 'native'
+        : Math.abs(dx) > Math.abs(dy) ? (canSwipe(e.target) && swipeStart(tx, e.timeStamp) ? 'swipe' : 'native')  // sideways: change tab, unless a chip row scrolls
         : inList && open && !(dy > 0 && body.scrollTop <= 0) ? 'native'  // open sheet: the list scrolls
         : 'sheet';
       if (mode === 'sheet') begin(tyStart, e.timeStamp);

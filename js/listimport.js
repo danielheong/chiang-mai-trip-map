@@ -1,6 +1,6 @@
 // Importing a shared Google Maps list: guess each place's type and spot places already on the map.
-import { DIR } from './data.js?v=202612010124';
-import { km, norm } from './util.js?v=202612010124';
+import { DIR } from './data.js?v=202612081830';
+import { km, norm } from './util.js?v=202612081830';
 
 export const CAT_GUESS = [
   ['stay', /hotel|hostel|resort|guest ?house|homestay|villa|residence|\binn\b|airbnb|condo|lodge|^home\b/i],
