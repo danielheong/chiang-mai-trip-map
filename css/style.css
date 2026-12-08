@@ -1428,3 +1428,11 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 :root .pinicon .art.baked{filter:none}
 :root .pinicon.visited .art.baked{filter:grayscale(.5)}
 :root .pinicon.kept .art.baked{filter:saturate(.8)}
+
+/* Money: quick ฿ ↔ RM converter under the summary card (quiet: the balance stays the focal point) */
+.mconv{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:10px 3px 0;min-width:0;font-family:var(--f-hand);font-size:17px;color:var(--ink)}
+.mconv label{display:flex;align-items:center;gap:6px;flex:1 1 0;min-width:0}
+.mconv label span{flex:none;min-width:1.4em;text-align:right}
+.form .mconv .xin{flex:1 1 0;min-width:0;width:100%;text-align:right;padding:5px 10px;min-height:40px;font-family:var(--f-body);font-size:16px}
+.mconv-eq{flex:none;color:var(--muted)}
+.mconv small{flex-basis:100%;text-align:right;font-family:var(--f-body);font-size:12px;color:var(--muted)}

@@ -5,8 +5,8 @@
 //     encrypted on the trip code, so both travellers see it.
 // Nothing is stored here; this screen reads both stores and writes each entry to the right one.
 // The baht-per-ringgit rate is one number for both (the most recently changed one wins).
-import * as spend from './expenses.js?v=202612081835';
-import * as bills from './bills.js?v=202612081835';
+import * as spend from './expenses.js?v=202612082203';
+import * as bills from './bills.js?v=202612082203';
 
 const XCATS = spend.XCATS;
 const FILTER_KEY = 'cm-trip-map-money-filter';
@@ -68,6 +68,34 @@ function shareRow(s, view) {
   </button><span class="xdel xnodel" aria-hidden="true"></span></div>`;
 }
 
+/* ---------- quick ฿ ↔ RM converter (under the summary card) ---------- */
+// Type in either box and the other follows, at the same rate as everything else in Money.
+// What was typed is kept here so a sync or a rate change re-renders without losing it.
+let conv = { from: 'THB', val: '' };
+const convNum = (v, cur) => (cur === 'MYR' ? num(v, 2) : num(v, v < 100 ? 2 : 0));
+function convVals(rate) {
+  const v = parseNum(conv.val);
+  if (!conv.val.trim() || !isFinite(v) || v < 0) return { thb: conv.from === 'THB' ? conv.val : '', myr: conv.from === 'MYR' ? conv.val : '' };
+  return conv.from === 'THB' ? { thb: conv.val, myr: convNum(v / rate, 'MYR') } : { thb: convNum(v * rate, 'THB'), myr: conv.val };
+}
+function convHTML(rate) {
+  const c = convVals(rate);
+  return `<div class="mconv" role="group" aria-label="Convert baht and ringgit">
+    <label><span>฿</span><input class="xin" id="m-cthb" type="text" inputmode="decimal" placeholder="100" value="${esc(c.thb)}" autocomplete="off" aria-label="Baht"></label>
+    <span class="mconv-eq" aria-hidden="true">=</span>
+    <label><span>RM</span><input class="xin" id="m-cmyr" type="text" inputmode="decimal" placeholder="${num(100 / rate, 2)}" value="${esc(c.myr)}" autocomplete="off" aria-label="Ringgit"></label>
+    <small>at ฿${num(rate, 2)}</small>
+  </div>`;
+}
+// Live as you type (wired to the panel's input event in app.js).
+export function onInput(t) {
+  if (t.id !== 'm-cthb' && t.id !== 'm-cmyr') return false;
+  conv = { from: t.id === 'm-cthb' ? 'THB' : 'MYR', val: t.value };
+  const other = document.getElementById(t.id === 'm-cthb' ? 'm-cmyr' : 'm-cthb'), c = convVals(syncRate());
+  if (other) other.value = t.id === 'm-cthb' ? c.myr : c.thb;
+  return true;
+}
+
 /* ---------- screen ---------- */
 export function render(head, body, view, ctx) {
   const names = bills.hasNames(), me = bills.meIdx();
@@ -111,6 +139,7 @@ export function render(head, body, view, ctx) {
       ${shared && !square && view.settle
         ? `<div class="row bsettlerow"><span>Record that ${mineBal > 0 ? `${esc(n[other])} paid you` : `you paid ${esc(n[other])}`} ${baht(r2(Math.abs(mineBal)))}?</span><button type="button" class="btn primary" data-msettleyes>Yes, settled</button><button type="button" class="btn ghost" data-mcancel>Not yet</button></div>` : ''}
     </div>
+    ${convHTML(rate)}
     <div class="mbar2">${shared ? `<div class="mfilter" role="radiogroup" aria-label="Show">${[['all', 'All'], ['mine', 'Just mine'], ['shared', 'Shared']].map(([k, t]) => `<label><input type="radio" name="m-filter" value="${k}"${f === k ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : ''}<button type="button" class="btn primary madd" data-madd>+ Add</button></div>
     ${shared ? '' : `<button type="button" class="minvite" data-bsetupgo><b>Splitting with a travel buddy?</b><span>Set up shared bills: who paid, who owes who, one-tap settle up.</span></button>`}
     ${f === 'mine' && (cats.length > 1 || planned.length) ? `<div class="xcats">${cats.map(c => `<div class="xcat"><span>${XCATS[c.k].label}</span><i>${c.plan ? `<u style="width:${(c.plan / top * 100).toFixed(1)}%"></u>` : ''}<b style="width:${c.spent ? Math.max(3, c.spent / top * 100).toFixed(1) : 0}%;background:var(--c-${XCATS[c.k].c})"></b></i><em>${rm(c.spent)}${c.plan ? `<small> / ${num(c.plan, 0)} planned</small>` : ''}</em></div>`).join('')}</div>` : ''}

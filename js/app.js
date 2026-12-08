@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612081835';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612081835';
-import * as sync from './sync.js?v=202612081835';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612081835';
-import * as spend from './expenses.js?v=202612081835';
-import * as ess from './essentials.js?v=202612081835';
-import * as bills from './bills.js?v=202612081835';
-import * as tt from './timetable.js?v=202612081835';
-import * as money from './money.js?v=202612081835';
-import * as photos from './photos.js?v=202612081835';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612081835';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612081835';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612081835';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612081835';
-import * as tidy from './maptidy.js?v=202612081835';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612081835';
-import * as tr from './transit.js?v=202612081835';
-import * as off from './offline.js?v=202612081835';
-import { offlineHTML, saveOffline } from './offline.js?v=202612081835';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612081835';
-import * as fx from './motion.js?v=202612081835';
-import * as reorder from './reorder.js?v=202612081835';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612082203';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612082203';
+import * as sync from './sync.js?v=202612082203';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612082203';
+import * as spend from './expenses.js?v=202612082203';
+import * as ess from './essentials.js?v=202612082203';
+import * as bills from './bills.js?v=202612082203';
+import * as tt from './timetable.js?v=202612082203';
+import * as money from './money.js?v=202612082203';
+import * as photos from './photos.js?v=202612082203';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612082203';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612082203';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612082203';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612082203';
+import * as tidy from './maptidy.js?v=202612082203';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612082203';
+import * as tr from './transit.js?v=202612082203';
+import * as off from './offline.js?v=202612082203';
+import { offlineHTML, saveOffline } from './offline.js?v=202612082203';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612082203';
+import * as fx from './motion.js?v=202612082203';
+import * as reorder from './reorder.js?v=202612082203';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -2610,6 +2610,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (t.closest('[data-delyes]')) { const id = draft.id; draft = null; view = { kind: 'list' }; setMode('browse'); deleteWithUndo(id); setSheet('half'); }
 });
 
+document.querySelector('.panel').addEventListener('input', e => { if (view.kind === 'money') money.onInput(e.target); });
 document.querySelector('.panel').addEventListener('change', e => {
   if (view.kind === 'money') { money.onChange(e.target, moneyCtx()); return; }
   const kp = e.target.closest?.('[data-keep]');
