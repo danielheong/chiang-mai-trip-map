@@ -1467,3 +1467,8 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 }
 .lite .leaflet-fade-anim .leaflet-popup,.lite .leaflet-zoom-anim .leaflet-zoom-animated{transition-duration:.12s}
 .lite .panel :where(.itemrow,.nextcard,.mcard,.recap,.tcard,.trow,.btn,.qsheet,.xrow,.tnote,.rstat){box-shadow:none}   /* many soft shadows make list scrolling heavy */
+
+/* Recap button: a real button, not a chip. In Days it sits at the end of the day's head (red once every stop is done); on Today it is a full-width button under the list. */
+.dayhead .recapbtn{margin-left:auto;align-self:center;min-height:38px;padding:5px 14px;font-size:17px}
+.recapbtn.wide{width:100%;min-height:46px;margin:10px 0 4px;font-size:18px}
+.recapbtn svg{width:19px;height:19px}

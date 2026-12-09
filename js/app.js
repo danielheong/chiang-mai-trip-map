@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092348';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092348';
-import * as sync from './sync.js?v=202612092348';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092348';
-import * as spend from './expenses.js?v=202612092348';
-import * as ess from './essentials.js?v=202612092348';
-import * as bills from './bills.js?v=202612092348';
-import * as tt from './timetable.js?v=202612092348';
-import * as money from './money.js?v=202612092348';
-import * as photos from './photos.js?v=202612092348';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092348';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092348';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092348';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092348';
-import * as tidy from './maptidy.js?v=202612092348';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092348';
-import * as tr from './transit.js?v=202612092348';
-import * as off from './offline.js?v=202612092348';
-import { offlineHTML, saveOffline } from './offline.js?v=202612092348';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092348';
-import * as fx from './motion.js?v=202612092348';
-import * as reorder from './reorder.js?v=202612092348';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092353';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092353';
+import * as sync from './sync.js?v=202612092353';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092353';
+import * as spend from './expenses.js?v=202612092353';
+import * as ess from './essentials.js?v=202612092353';
+import * as bills from './bills.js?v=202612092353';
+import * as tt from './timetable.js?v=202612092353';
+import * as money from './money.js?v=202612092353';
+import * as photos from './photos.js?v=202612092353';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092353';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092353';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092353';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092353';
+import * as tidy from './maptidy.js?v=202612092353';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092353';
+import * as tr from './transit.js?v=202612092353';
+import * as off from './offline.js?v=202612092353';
+import { offlineHTML, saveOffline } from './offline.js?v=202612092353';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092353';
+import * as fx from './motion.js?v=202612092353';
+import * as reorder from './reorder.js?v=202612092353';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -1493,7 +1493,7 @@ function todayBody() {
     if (dayTotal(d)) out += `<p class="daytotal">${all.length} stops today · ${dayTotal(d)}</p>`;
   }
   if (done.length) out += `<div class="group"><h3>Done today <span>${done.length}</span></h3>` + done.map(p => itemHTML(p, timeTag(p))).join('') + `</div>`;
-  out += `<div class="dayact">${ro ? '' : `<button type="button" class="tchip" data-dayadd="${d}">+ Add or change today’s places</button>`}<button type="button" class="tchip" data-recap="${d}">Recap of today</button></div>`;
+  out += `<div class="dayact">${ro ? '' : `<button type="button" class="tchip" data-dayadd="${d}">+ Add or change today’s places</button>`}</div>${todo.length ? `<button type="button" class="btn recapbtn wide" data-recap="${d}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9.5L19 7v13.5H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12h7M9 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Recap of today so far</button>` : ''}`;
   return out;
 }
 // Today shows only today's stops and route on the map; other tabs show everything.

@@ -130,7 +130,7 @@ function dayHTML(d, ctx) {
   const count = all.length ? `${all.length} ${all.length === 1 ? 'stop' : 'stops'}` : 'empty';
   const total = all.length > 1 ? ctx.total(d) : '', n = ctx.n;
   return `<section class="ttday${dd.today ? ' today' : ''}" data-day="${d}" style="--dc:${ctx.dayColor(d)};--dt:${ctx.dayInk(d)}">
-    <div class="dayhead"><span class="dnum" aria-label="Day ${d}">${d}</span><i class="ddot" aria-hidden="true"></i>${ro ? `<div class="dtitle ro${title ? '' : ' empty'}">${title ? esc(title) : `Day ${d}`}</div>` : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}</div>
+    <div class="dayhead"><span class="dnum" aria-label="Day ${d}">${d}</span><i class="ddot" aria-hidden="true"></i>${ro ? `<div class="dtitle ro${title ? '' : ' empty'}">${title ? esc(title) : `Day ${d}`}</div>` : `<button type="button" class="dtitle${title ? '' : ' empty'}" data-daytitle="${d}">${title ? esc(title) : 'Name this day…'}</button>`}${ctx.hasStart && all.length ? `<button type="button" class="btn recapbtn${all.every(p => p.visited) ? ' primary' : ''}" data-recap="${d}" aria-label="Recap of Day ${d}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9.5L19 7v13.5H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12h7M9 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Recap</button>` : ''}</div>
     <div class="dmeta">${dd.text ? `<span class="ddate">${esc(dd.text)}${dd.today ? ' · <b>Today</b>' : ''}</span>` : ''}<span class="dcount">${span ? `${span} · ` : ''}${count}</span></div>
     ${rows ? `<div class="ttlist">${rows}</div>` : ''}
     ${anytime}
@@ -138,11 +138,11 @@ function dayHTML(d, ctx) {
     ${total ? `<p class="daytotal">${all.length} stops · ${total}</p>` : ''}
     ${ro ? '' : `<div class="dayact" id="dayact-${d}">
       ${rows || loose.length ? `<button type="button" class="tchip" data-dayadd="${d}">+ Add places</button>` : ''}<button type="button" class="tchip" data-tthome="${d}">+ Hotel</button><button type="button" class="tchip" data-ttadd="${d}">+ Add something else</button>
-      ${ctx.hasStart && all.length ? `<button type="button" class="tchip" data-recap="${d}">Recap</button>` : ''}${all.length > 1 ? `<button type="button" class="tchip" data-dayfocus="${ctx.dayFocus === d ? '' : d}" data-fit>${ctx.dayFocus === d ? 'Show all days' : 'Show route'}</button>` : ''}
+      ${all.length > 1 ? `<button type="button" class="tchip" data-dayfocus="${ctx.dayFocus === d ? '' : d}" data-fit>${ctx.dayFocus === d ? 'Show all days' : 'Show route'}</button>` : ''}
       ${d > 1 ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d - 1}" aria-label="Swap Day ${d} with Day ${d - 1}">↑ Swap with Day ${d - 1}</button>` : ''}
       ${d < n ? `<button type="button" class="tchip" data-swapday="${d}" data-with="${d + 1}" aria-label="Swap Day ${d} with Day ${d + 1}">↓ Swap with Day ${d + 1}</button>` : ''}
       <button type="button" class="tclear" data-delday="${d}">Remove day</button></div>`}
-    ${ro && ctx.hasStart && all.length ? `<div class="dayact"><button type="button" class="tchip" data-recap="${d}">Recap of Day ${d}</button></div>` : ''}
+
   </section>`;
 }
 
