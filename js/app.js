@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092252';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092252';
-import * as sync from './sync.js?v=202612092252';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092252';
-import * as spend from './expenses.js?v=202612092252';
-import * as ess from './essentials.js?v=202612092252';
-import * as bills from './bills.js?v=202612092252';
-import * as tt from './timetable.js?v=202612092252';
-import * as money from './money.js?v=202612092252';
-import * as photos from './photos.js?v=202612092252';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092252';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092252';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092252';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092252';
-import * as tidy from './maptidy.js?v=202612092252';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092252';
-import * as tr from './transit.js?v=202612092252';
-import * as off from './offline.js?v=202612092252';
-import { offlineHTML, saveOffline } from './offline.js?v=202612092252';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092252';
-import * as fx from './motion.js?v=202612092252';
-import * as reorder from './reorder.js?v=202612092252';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092348';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092348';
+import * as sync from './sync.js?v=202612092348';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092348';
+import * as spend from './expenses.js?v=202612092348';
+import * as ess from './essentials.js?v=202612092348';
+import * as bills from './bills.js?v=202612092348';
+import * as tt from './timetable.js?v=202612092348';
+import * as money from './money.js?v=202612092348';
+import * as photos from './photos.js?v=202612092348';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092348';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092348';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092348';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092348';
+import * as tidy from './maptidy.js?v=202612092348';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092348';
+import * as tr from './transit.js?v=202612092348';
+import * as off from './offline.js?v=202612092348';
+import { offlineHTML, saveOffline } from './offline.js?v=202612092348';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092348';
+import * as fx from './motion.js?v=202612092348';
+import * as reorder from './reorder.js?v=202612092348';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -253,7 +253,7 @@ function applyRemote(list) {
 
 /* ---------- map ---------- */
 const LITE = document.documentElement.classList.contains('lite');   // Light look: see index.html and the end of style.css
-const map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 6, maxZoom: 19, tap: true })
+const map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 6, maxZoom: 19, tap: true, ...(LITE ? { fadeAnimation: false, markerZoomAnimation: false } : {}) })
   .setView(CENTER, 14);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
@@ -261,7 +261,12 @@ L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
 // drawn by MapLibre GL inside Leaflet. A paper texture is laid over it in CSS (.paper).
 const ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 // Light look draws the map at lower resolution (a phone's 3x screen is 9x the pixels of 1x) and without tile fades.
-const base = L.maplibreGL({ style: mapNight ? nightStyle : watercolorStyle, attribution: ATTR, fadeDuration: 0, ...(LITE ? { pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5) } : {}) }).addTo(map);
+// Light look leaves out the finest detail (buildings, footpaths, street names): less to draw on every frame of a drag.
+const LITE_DROP = new Set(['building', 'path', 'road-name']);
+function styleFor(night) { const s = night ? nightStyle : watercolorStyle; return LITE ? { ...s, layers: s.layers.filter(l => !LITE_DROP.has(l.id)) } : s; }
+const base = L.maplibreGL({ style: styleFor(mapNight), attribution: ATTR, fadeDuration: 0, ...(LITE ? { pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5) } : {}) }).addTo(map);
+// Coming back from the background iOS may have dropped the map's graphics memory: redraw it straight away.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { const m = base.getMaplibreMap(); if (m) { m.resize(); m.triggerRepaint(); } } });
 base.getMaplibreMap().on('error', e => console.warn('Basemap:', e.error?.message || e));
 
 const decorLayer = L.layerGroup().addTo(map);
@@ -456,7 +461,7 @@ function mapGroups() {
 }
 function groupSig(gs) { return gs.map(g => g.map(p => p.id).join(',')).join('|'); }
 map.on('zoomend', () => { if (groupSig(mapGroups()) === pinSig) renderDecor(); else renderMap(); });
-map.on('moveend', () => setTimeout(declutterLabels, 0));
+map.on('moveend', () => setTimeout(declutterLabels, LITE ? 250 : 0));
 
 /* ---------- panel ---------- */
 // The stay pin: tonight's stay from Trip essentials (linked pin, or a pin of the same name), else the first stay, else any 'stay' place.
@@ -1092,7 +1097,7 @@ function applyTheme() {
   const night = isNight();
   document.documentElement.dataset.theme = night ? 'night' : 'day';
   $('#themeColor').content = night ? '#232838' : '#FAF4E4';
-  if (mapNight !== night) { mapNight = night; base.getMaplibreMap()?.setStyle(night ? nightStyle : watercolorStyle); renderMap(); }
+  if (mapNight !== night) { mapNight = night; base.getMaplibreMap()?.setStyle(styleFor(night)); renderMap(); }
   if (!LITE) flattenTextures();
   applySky();
 }

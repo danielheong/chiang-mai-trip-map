@@ -1466,3 +1466,4 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
   .lite .panel{border-radius:18px 18px 0 0}
 }
 .lite .leaflet-fade-anim .leaflet-popup,.lite .leaflet-zoom-anim .leaflet-zoom-animated{transition-duration:.12s}
+.lite .panel :where(.itemrow,.nextcard,.mcard,.recap,.tcard,.trow,.btn,.qsheet,.xrow,.tnote,.rstat){box-shadow:none}   /* many soft shadows make list scrolling heavy */
