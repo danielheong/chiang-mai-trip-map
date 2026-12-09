@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092353';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092353';
-import * as sync from './sync.js?v=202612092353';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092353';
-import * as spend from './expenses.js?v=202612092353';
-import * as ess from './essentials.js?v=202612092353';
-import * as bills from './bills.js?v=202612092353';
-import * as tt from './timetable.js?v=202612092353';
-import * as money from './money.js?v=202612092353';
-import * as photos from './photos.js?v=202612092353';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092353';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092353';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092353';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092353';
-import * as tidy from './maptidy.js?v=202612092353';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092353';
-import * as tr from './transit.js?v=202612092353';
-import * as off from './offline.js?v=202612092353';
-import { offlineHTML, saveOffline } from './offline.js?v=202612092353';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092353';
-import * as fx from './motion.js?v=202612092353';
-import * as reorder from './reorder.js?v=202612092353';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612100000';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612100000';
+import * as sync from './sync.js?v=202612100000';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612100000';
+import * as spend from './expenses.js?v=202612100000';
+import * as ess from './essentials.js?v=202612100000';
+import * as bills from './bills.js?v=202612100000';
+import * as tt from './timetable.js?v=202612100000';
+import * as money from './money.js?v=202612100000';
+import * as photos from './photos.js?v=202612100000';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612100000';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612100000';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612100000';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612100000';
+import * as tidy from './maptidy.js?v=202612100000';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612100000';
+import * as tr from './transit.js?v=202612100000';
+import * as off from './offline.js?v=202612100000';
+import { offlineHTML, saveOffline } from './offline.js?v=202612100000';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612100000';
+import * as fx from './motion.js?v=202612100000';
+import * as reorder from './reorder.js?v=202612100000';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -1447,7 +1447,8 @@ function recapHTML(d, all, ti) {
       <button type="button" class="btn" data-recapspend="${d}">+ Add spending for Day ${d}</button></div>`}
     ${next.length ? `<div class="rnext"><span class="eyebrow">Tomorrow${dayTitle(d + 1) ? ' · ' + esc(dayTitle(d + 1)) : ''}</span>
       ${next.slice(0, 3).map(p => `<div class="rrow"><span>${esc(p.name)}</span>${p.hours?.open ? `<small>opens ${p.hours.open}</small>` : ''}</div>`).join('')}${next.length > 3 ? `<small class="rmore">and ${next.length - 3} more</small>` : ''}
-      <button type="button" class="btn primary" data-seeday="${d + 1}">See tomorrow</button></div>` : d >= ti.n ? '<p class="rfav">That was the last day of the trip.</p>' : ''}</div>`;
+      <button type="button" class="btn primary" data-seeday="${d + 1}">See tomorrow</button></div>` : d >= ti.n ? '<p class="rfav">That was the last day of the trip.</p>' : ''}
+    ${d > 1 && stopsOf(d - 1).length ? `<button type="button" class="btn ryest" data-recap="${d - 1}">‹ See yesterday</button>` : ''}</div>`;
 }
 // A stop's time on Today's rows ("10:00–12:00"), nothing when it has none.
 const timeTag = p => (p.time ? `<span class="ktime">${p.time}${p.end ? '–' + p.end : ''}</span>` : '');

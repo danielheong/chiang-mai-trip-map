@@ -1472,3 +1472,5 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 .dayhead .recapbtn{margin-left:auto;align-self:center;min-height:38px;padding:5px 14px;font-size:17px}
 .recapbtn.wide{width:100%;min-height:46px;margin:10px 0 4px;font-size:18px}
 .recapbtn svg{width:19px;height:19px}
+
+.recap .ryest{justify-self:start;min-height:42px}
