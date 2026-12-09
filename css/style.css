@@ -1456,3 +1456,13 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 /* Recap opened any time: the spending list under it */
 .rspend{display:grid;gap:5px;border-top:1.5px dashed color-mix(in srgb,var(--gold) 60%,transparent);padding-top:10px}
 .rspend .btn{justify-self:start;margin-top:4px;min-height:42px}
+
+/* ---------- Light look (older phones): html.lite is set before paint from index.html ---------- */
+:root.lite,:root.lite[data-theme="night"]{--grain:none;--wash:none}   /* no noise-filter textures anywhere */
+.lite .paper,.lite .tint,.lite .mapwrap::after{display:none}          /* blended layers over the live map are the costliest paint */
+.lite .panel{box-shadow:none;border-top:1px solid var(--line)}
+@media (max-width:860px){
+  .lite .panel::before,.lite .panel::after{display:none}              /* torn-paper masks */
+  .lite .panel{border-radius:18px 18px 0 0}
+}
+.lite .leaflet-fade-anim .leaflet-popup,.lite .leaflet-zoom-anim .leaflet-zoom-animated{transition-duration:.12s}

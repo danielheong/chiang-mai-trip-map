@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092244';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092244';
-import * as sync from './sync.js?v=202612092244';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092244';
-import * as spend from './expenses.js?v=202612092244';
-import * as ess from './essentials.js?v=202612092244';
-import * as bills from './bills.js?v=202612092244';
-import * as tt from './timetable.js?v=202612092244';
-import * as money from './money.js?v=202612092244';
-import * as photos from './photos.js?v=202612092244';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092244';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092244';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092244';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092244';
-import * as tidy from './maptidy.js?v=202612092244';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092244';
-import * as tr from './transit.js?v=202612092244';
-import * as off from './offline.js?v=202612092244';
-import { offlineHTML, saveOffline } from './offline.js?v=202612092244';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092244';
-import * as fx from './motion.js?v=202612092244';
-import * as reorder from './reorder.js?v=202612092244';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092252';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092252';
+import * as sync from './sync.js?v=202612092252';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092252';
+import * as spend from './expenses.js?v=202612092252';
+import * as ess from './essentials.js?v=202612092252';
+import * as bills from './bills.js?v=202612092252';
+import * as tt from './timetable.js?v=202612092252';
+import * as money from './money.js?v=202612092252';
+import * as photos from './photos.js?v=202612092252';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092252';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092252';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092252';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092252';
+import * as tidy from './maptidy.js?v=202612092252';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092252';
+import * as tr from './transit.js?v=202612092252';
+import * as off from './offline.js?v=202612092252';
+import { offlineHTML, saveOffline } from './offline.js?v=202612092252';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092252';
+import * as fx from './motion.js?v=202612092252';
+import * as reorder from './reorder.js?v=202612092252';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -252,6 +252,7 @@ function applyRemote(list) {
 }
 
 /* ---------- map ---------- */
+const LITE = document.documentElement.classList.contains('lite');   // Light look: see index.html and the end of style.css
 const map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 6, maxZoom: 19, tap: true })
   .setView(CENTER, 14);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -259,7 +260,8 @@ L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
 // Basemap: our own watercolor style (js/mapstyle.js) on OpenFreeMap's free vector tiles,
 // drawn by MapLibre GL inside Leaflet. A paper texture is laid over it in CSS (.paper).
 const ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
-const base = L.maplibreGL({ style: mapNight ? nightStyle : watercolorStyle, attribution: ATTR }).addTo(map);
+// Light look draws the map at lower resolution (a phone's 3x screen is 9x the pixels of 1x) and without tile fades.
+const base = L.maplibreGL({ style: mapNight ? nightStyle : watercolorStyle, attribution: ATTR, fadeDuration: 0, ...(LITE ? { pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5) } : {}) }).addTo(map);
 base.getMaplibreMap().on('error', e => console.warn('Basemap:', e.error?.message || e));
 
 const decorLayer = L.layerGroup().addTo(map);
@@ -333,9 +335,11 @@ function renderDecor() {
         html: svgArt(DECOR_ART[d.kind]) }) }).addTo(decorLayer);
   }
 }
-flattenTextures();
-prepaint([...Object.values(ICONS).map(i => i.art), ...Object.values(LANDMARK_ART), ...Object.values(DECOR_ART)]);
+if (!LITE) flattenTextures();
 renderDecor();
+// Drawing every icon ahead of time is for smoothness later, not for the first screen: do it once the page is idle.
+{ const warm = () => prepaint([...Object.values(ICONS).map(i => i.art), ...Object.values(LANDMARK_ART), ...Object.values(DECOR_ART)]);
+  if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 2500 }); else setTimeout(warm, 800); }
 
 function pinIcon(p, extra = '') {
   const sel = (view.kind === 'edit' && draft && draft.id === p.id) || (view.kind === 'detail' && view.id === p.id) ? ' sel' : '';
@@ -1059,6 +1063,7 @@ function renderTrip(head, body) {
       <small>${e.empty ? 'Add your hotel address, flights and booking references. Opens without signal.' : 'Address to show a driver, flights, bookings, emergency numbers'}</small></button>
     <h3 class="ehead">Look</h3>
     ${themeHTML()}
+    ${liteHTML()}
     <h3 class="ehead">Setup</h3>
     <div class="trows">${row('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}</div>
     <h3 class="ehead">Backup</h3>
@@ -1066,6 +1071,9 @@ function renderTrip(head, body) {
       ${row('import', ICO.inn, 'Restore from a file')}</div>
   </div>`;
 }
+const liteSetting = () => { try { const l = localStorage.getItem('cm-trip-map-lite'); return l === 'on' || l === 'off' ? l : 'auto'; } catch { return 'auto'; } };
+const liteHTML = () => `<div class="themeseg" role="radiogroup" aria-label="Speed">${[['auto', 'Auto'], ['on', 'Light'], ['off', 'Full']].map(([v, t]) => `<button type="button" role="radio" aria-checked="${liteSetting() === v}" data-lite-set="${v}"><span>${t}</span></button>`).join('')}</div>
+  <p class="fine themehint">${LITE ? 'Light look is on: simpler paper, fewer animations, a lighter map. Faster on older phones.' : 'Full look. If the app feels slow or the map stutters, choose Light.'}${liteSetting() === 'auto' ? ' Auto picks Light on older phones.' : ''}</p>`;
 const themeHTML = () => `<div class="themeseg" role="radiogroup" aria-label="Look of the app">${[['day', ICO.sun, 'Day'], ['night', ICO.moon, 'Night'], ['auto', ICO.auto, 'Auto']].map(([v, ic, t]) => `<button type="button" role="radio" aria-checked="${themePref === v}" data-theme-set="${v}">${ic}<span>${t}</span></button>`).join('')}</div>
   <p class="fine themehint">${themePref === 'auto' ? 'Auto follows this device’s light or dark setting.' : themePref === 'night' ? 'Night: the city after dusk, easier on the eyes in the evening.' : 'Day: the painted paper map.'}</p>`;
 
@@ -1085,7 +1093,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = night ? 'night' : 'day';
   $('#themeColor').content = night ? '#232838' : '#FAF4E4';
   if (mapNight !== night) { mapNight = night; base.getMaplibreMap()?.setStyle(night ? nightStyle : watercolorStyle); renderMap(); }
-  flattenTextures();
+  if (!LITE) flattenTextures();
   applySky();
 }
 // Switch the look. The new one opens out in a circle from the button that was tapped.
@@ -1095,7 +1103,7 @@ function setTheme(pref, from) {
   themePref = pref; try { localStorage.setItem(THEME_KEY, JSON.stringify(pref)); } catch {}
   const change = () => { applyTheme(); renderPanel(); };
   if (was === isNight()) { change(); return; }
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = LITE || matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!calm) { if (isNight()) releaseLanterns(); else drift('sunrise', 1, 4000); }
   if (calm || !document.startViewTransition || document.visibilityState !== 'visible') { change(); return; }
   const r = from?.getBoundingClientRect?.(), x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 2;
@@ -1115,7 +1123,7 @@ function releaseLanterns() {
   setTimeout(() => box.remove(), 11000);
 }
 // Small celebrations: lanterns rise at night, frangipani petals fall by day.
-const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calmMotion = () => LITE || matchMedia('(prefers-reduced-motion: reduce)').matches;
 function drift(cls, n, life) {
   const box = document.createElement('div');
   box.className = cls; box.setAttribute('aria-hidden', 'true');
@@ -2485,6 +2493,8 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (view.kind === 'list' && listMode === 'days' && tt.onClick(t, ttCtx())) return;
   if (view.kind === 'sync' && spend.onClick(t, spendCtx())) return;
   if (view.kind === 'money' && (money.onClick(t, moneyCtx()) || bills.onClick(t, billsCtx()))) return;
+  const lts = t.closest('[data-lite-set]');
+  if (lts) { try { if (lts.dataset.liteSet === 'auto') localStorage.removeItem('cm-trip-map-lite'); else localStorage.setItem('cm-trip-map-lite', lts.dataset.liteSet); } catch {} toast('Reloading…'); setTimeout(() => location.reload(), 250); return; }
   const ths = t.closest('[data-theme-set]');
   if (ths) { setTheme(ths.dataset.themeSet, ths); return; }
   const trp = t.closest('[data-trip]');

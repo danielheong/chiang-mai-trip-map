@@ -8,6 +8,8 @@
   <meta name="theme-color" content="#FAF4E4" id="themeColor">
   <!-- Day or night look, set before anything paints so there is no flash. -->
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('cm-trip-map-theme')||'"day"');if(t==='night'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.dataset.theme='night';document.getElementById('themeColor').content='#232838';}}catch(e){}})();</script>
+  <!-- Light look for older phones: 'on' / 'off' from Trip → Look, otherwise automatic (few processor cores). Set before paint. -->
+  <script>(function(){try{var l=localStorage.getItem('cm-trip-map-lite');if(l==='on'||(l!=='off'&&(navigator.hardwareConcurrency||8)<=4))document.documentElement.classList.add('lite');}catch(e){}})();</script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Chiang Mai">
@@ -17,10 +19,11 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='22' fill='%23E6DDB4'/%3E%3Cpath d='M24 7l2.4 9.5c3.6 1.4 4.6 4 4.6 7H17c0-3 1-5.6 4.6-7z' fill='%23E7C064' stroke='%234A4036' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M9 33 24 23l15 10z' fill='%23D9776A' stroke='%234A4036' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M13 33h22v8H13z' fill='%23F6ECDA' stroke='%234A4036' stroke-width='1.5'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Patrick+Hand&family=Nunito:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Patrick+Hand&family=Nunito:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Patrick+Hand&family=Nunito:wght@400;600;700&display=swap"></noscript>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="css/style.css?v=202612092244">
+  <link rel="stylesheet" href="css/style.css?v=202612092252">
 </head>
 <body>
   <!-- Shared watercolor filters: soft wobbly edges + pigment pooling. Used by pins and dots. -->
@@ -130,6 +133,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
-  <script type="module" src="js/app.js?v=202612092244"></script>
+  <script type="module" src="js/app.js?v=202612092252"></script>
 </body>
 </html>

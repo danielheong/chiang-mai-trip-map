@@ -1,6 +1,6 @@
 // Painted icons for places: category art, custom icons, and the round dot (photo if the place has one).
-import { CATS, EXTRA_ICONS } from './data.js?v=202612092244';
-import * as photos from './photos.js?v=202612092244';
+import { CATS, EXTRA_ICONS } from './data.js?v=202612092252';
+import * as photos from './photos.js?v=202612092252';
 
 export const col = c => `var(--c-${c})`;
 // Painted art is drawn through the watercolour filter once per drawing, then flattened into a plain PNG

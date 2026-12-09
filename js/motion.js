@@ -4,7 +4,7 @@
    - leaving: a row fades off before it is removed; the Today card lifts off like a torn ticket (leave)
    - ink: the red title swash and the switch underline draw themselves (lineState / drawLines)
    Only transform, opacity and clip-path move (cheap on an iPhone). Everything is off under reduced motion. */
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = () => document.documentElement.classList.contains('lite') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 
 /* ---------- taps ---------- */
