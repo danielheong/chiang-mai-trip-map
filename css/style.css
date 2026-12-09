@@ -1452,3 +1452,7 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 @media (max-width:860px){
   input:not([type=radio]):not([type=checkbox]):not([type=range]):not([type=file]):not(.qbig),textarea,select{font-size:max(16px,1em)}
 }
+
+/* Recap opened any time: the spending list under it */
+.rspend{display:grid;gap:5px;border-top:1.5px dashed color-mix(in srgb,var(--gold) 60%,transparent);padding-top:10px}
+.rspend .btn{justify-self:start;margin-top:4px;min-height:42px}

@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612082225';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612082225';
-import * as sync from './sync.js?v=202612082225';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612082225';
-import * as spend from './expenses.js?v=202612082225';
-import * as ess from './essentials.js?v=202612082225';
-import * as bills from './bills.js?v=202612082225';
-import * as tt from './timetable.js?v=202612082225';
-import * as money from './money.js?v=202612082225';
-import * as photos from './photos.js?v=202612082225';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612082225';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612082225';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612082225';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612082225';
-import * as tidy from './maptidy.js?v=202612082225';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612082225';
-import * as tr from './transit.js?v=202612082225';
-import * as off from './offline.js?v=202612082225';
-import { offlineHTML, saveOffline } from './offline.js?v=202612082225';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612082225';
-import * as fx from './motion.js?v=202612082225';
-import * as reorder from './reorder.js?v=202612082225';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612092244';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612092244';
+import * as sync from './sync.js?v=202612092244';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612092244';
+import * as spend from './expenses.js?v=202612092244';
+import * as ess from './essentials.js?v=202612092244';
+import * as bills from './bills.js?v=202612092244';
+import * as tt from './timetable.js?v=202612092244';
+import * as money from './money.js?v=202612092244';
+import * as photos from './photos.js?v=202612092244';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612092244';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612092244';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612092244';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612092244';
+import * as tidy from './maptidy.js?v=202612092244';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612092244';
+import * as tr from './transit.js?v=202612092244';
+import * as off from './offline.js?v=202612092244';
+import { offlineHTML, saveOffline } from './offline.js?v=202612092244';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612092244';
+import * as fx from './motion.js?v=202612092244';
+import * as reorder from './reorder.js?v=202612092244';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -85,6 +85,7 @@ let listMode = 'type';          // today | type | near | days (each day by the c
 let filtersOpen = false;
 let hideVisited = false;
 let favOnly = false;            // Filter → Must-go only
+let recapDay = null;            // a day number: Today shows that day's recap (opened from the Recap buttons)
 let dayFocus = null;            // a day number to show only that day's stops (and its route)
 let me = null;                  // { lat, lng, acc } from the phone's location
 let showIdeas = false;   // built-in suggestions are opt-in (Ideas button), to keep the map calm
@@ -1030,7 +1031,7 @@ function goTab(tab) {
     view = { kind: 'list' }; navMap(); renderPanel(); setSheet('peek');
   } else if (tab === 'plan') {
     if (same) { setSheet(panelEl.dataset.sheet === 'full' ? 'half' : 'full'); return; }
-    const ti = todayInfo();
+    const ti = todayInfo(); recapDay = null;
     if (!isPlanMode(listMode)) applyListMode(ti.state === 'on' && stopsOf(ti.day).length ? 'today' : 'days');
     view = { kind: 'list' }; navMap(); renderPanel(); setSheet('half');
   } else if (tab === 'money') {
@@ -1415,15 +1416,22 @@ function dayPreviewHTML(d, label) {
 function recapHTML(d, all, ti) {
   const r = routeFor(all, onRouteReady);
   const metres = r ? r.legs.reduce((t, l) => t + (l.walkM <= WALK_MAX_M ? l.walkM : l.driveM), 0) : 0;
-  const iso = (() => { const t = new Date(trip.start + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + d - 1); return t.toISOString().slice(0, 10); })();
-  const spent = viewOnly ? '' : spend.spentOn(iso), favs = all.filter(p => p.fav);
+  const iso = isoOfDay(d);
+  const spent = viewOnly ? '' : spend.spentOn(iso), spentRows = viewOnly ? [] : spend.spentList(iso);
+  const nDone = all.filter(p => p.visited).length, finished = nDone === all.length;
+  const favs = all.filter(p => p.fav && p.visited), favLeft = all.filter(p => p.fav && !p.visited);
   const next = d < ti.n ? stopsOf(d + 1) : [];
   const stat = (v, l) => `<div class="rstat"><b>${v}</b><span>${l}</span></div>`;
-  return `<div class="recap"><div class="rtop"><div><span class="eyebrow">Day ${d} done</span>
-      <b class="rtitle">${esc(dayTitle(d) || (all.length === 1 ? 'One stop, done' : `All ${all.length} stops`))}</b>${dayDate(d).text ? `<small>${esc(dayDate(d).text)}</small>` : ''}</div>
-      <span class="rstamp" aria-hidden="true">done!</span></div>
-    <div class="rstats">${stat(all.length, all.length === 1 ? 'stop' : 'stops')}${metres ? stat(metres < 950 ? `${Math.round(metres / 50) * 50} m` : `${(metres / 1000).toFixed(1)} km`, 'getting around') : ''}${spent ? stat(spent, 'spent today') : ''}</div>
-    ${favs.length ? `<p class="rfav">♥ ${favs.length === 1 ? 'Must-go visited' : `All ${favs.length} must-gos visited`}: ${favs.map(p => esc(p.name)).join(', ')}</p>` : ''}
+  const left = all.filter(p => !p.visited);
+  return `<div class="recap"><div class="rtop"><div><span class="eyebrow">Day ${d} ${finished ? 'done' : 'so far'}</span>
+      <b class="rtitle">${esc(dayTitle(d) || (finished ? (all.length === 1 ? 'One stop, done' : `All ${all.length} stops`) : `${nDone} of ${all.length} stops`))}</b>${dayDate(d).text ? `<small>${esc(dayDate(d).text)}</small>` : ''}</div>
+      ${finished ? '<span class="rstamp" aria-hidden="true">done!</span>' : ''}</div>
+    <div class="rstats">${stat(finished ? all.length : `${nDone}/${all.length}`, all.length === 1 ? 'stop' : 'stops')}${metres ? stat(metres < 950 ? `${Math.round(metres / 50) * 50} m` : `${(metres / 1000).toFixed(1)} km`, 'getting around') : ''}${viewOnly ? '' : stat(spent || 'RM 0.00', 'spent')}</div>
+    ${left.length ? `<p class="rfav">Still to do: ${left.map(p => esc(p.name)).join(', ')}</p>` : ''}
+    ${favs.length ? `<p class="rfav">♥ ${favLeft.length ? 'Must-go visited' : favs.length === 1 ? 'Must-go visited' : `All ${favs.length} must-gos visited`}: ${favs.map(p => esc(p.name)).join(', ')}</p>` : ''}
+    ${viewOnly ? '' : `<div class="rspend"><span class="eyebrow">Spending logged for this day</span>
+      ${spentRows.length ? spentRows.map(x => `<div class="rrow"><span>${esc(x.what)}</span><small>${esc(x.text)}</small></div>`).join('') : '<small class="rmore">Nothing logged yet.</small>'}
+      <button type="button" class="btn" data-recapspend="${d}">+ Add spending for Day ${d}</button></div>`}
     ${next.length ? `<div class="rnext"><span class="eyebrow">Tomorrow${dayTitle(d + 1) ? ' · ' + esc(dayTitle(d + 1)) : ''}</span>
       ${next.slice(0, 3).map(p => `<div class="rrow"><span>${esc(p.name)}</span>${p.hours?.open ? `<small>opens ${p.hours.open}</small>` : ''}</div>`).join('')}${next.length > 3 ? `<small class="rmore">and ${next.length - 3} more</small>` : ''}
       <button type="button" class="btn primary" data-seeday="${d + 1}">See tomorrow</button></div>` : d >= ti.n ? '<p class="rfav">That was the last day of the trip.</p>' : ''}</div>`;
@@ -1432,6 +1440,11 @@ function recapHTML(d, all, ti) {
 const timeTag = p => (p.time ? `<span class="ktime">${p.time}${p.end ? '–' + p.end : ''}</span>` : '');
 function todayBody() {
   const ti = todayInfo(), ro = viewOnly;
+  if (recapDay && trip.start && recapDay <= Math.max(tripDays(), 1)) {   // opened with a Recap button: any day, finished or not, always read live
+    const all = stopsOf(recapDay);
+    if (all.length) return `<div class="dayact"><button type="button" class="linkbtn" data-recapback>‹ ${ti.state === 'on' && ti.day === recapDay ? 'Back to today' : 'Back to Days'}</button></div>${recapHTML(recapDay, all, ti)}`;
+    recapDay = null;
+  }
   const toDays = `<button type="button" class="btn" data-listmode="days">Open day plans</button>`;
   if (ti.state === 'nostart') {
     return `<div class="tnote"><b>When does your trip start?</b>
@@ -1467,12 +1480,12 @@ function todayBody() {
     if (dayTotal(d)) out += `<p class="daytotal">${all.length} stops today · ${dayTotal(d)}</p>`;
   }
   if (done.length) out += `<div class="group"><h3>Done today <span>${done.length}</span></h3>` + done.map(p => itemHTML(p, timeTag(p))).join('') + `</div>`;
-  if (!ro) out += `<div class="dayact"><button type="button" class="tchip" data-dayadd="${d}">+ Add or change today’s places</button></div>`;
+  out += `<div class="dayact">${ro ? '' : `<button type="button" class="tchip" data-dayadd="${d}">+ Add or change today’s places</button>`}<button type="button" class="tchip" data-recap="${d}">Recap of today</button></div>`;
   return out;
 }
 // Today shows only today's stops and route on the map; other tabs show everything.
 function applyListMode(m) {
-  listMode = m; view.tt = null;
+  listMode = m; view.tt = null; if (m !== 'today') recapDay = null;
   const ti = todayInfo();
   dayFocus = m === 'today' && ti.state === 'on' ? ti.day : m === 'days' ? dayFocus : null;
   if (m === 'near' && !me) startLocate();
@@ -2515,6 +2528,11 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (t.closest('[data-fclear]')) { filters = new Set(CAT_KEYS); tagFilter.clear(); hideVisited = false; favOnly = false; renderMap(); renderPanel(); return; }
   if (t.closest('[data-addfirst]')) { openAddMenu(); return; }
   if (t.closest('[data-addday]')) { addDay(); return; }
+  const rc = t.closest('[data-recap]');
+  if (rc) { recapDay = +rc.dataset.recap; applyListMode('today'); dayFocus = recapDay; view = { kind: 'list' }; navMap(); renderPanel(); $('#pbody').scrollTop = 0; return; }
+  if (t.closest('[data-recapback]')) { const from = recapDay; recapDay = null; const ti = todayInfo(); if (ti.state === 'on' && ti.day === from) { dayFocus = from; } else { applyListMode('days'); dayFocus = from; } navMap(); renderPanel(); return; }
+  const rsp = t.closest('[data-recapspend]');
+  if (rsp) { const iso = isoOfDay(+rsp.dataset.recapspend); draft = null; setMode('browse'); view = { kind: 'money', edit: null, adding: true, date: iso }; navMap(); renderPanel(); setSheet('full'); return; }
   const dadd = t.closest('[data-dayadd]'); if (dadd) { openDayPick(+dadd.dataset.dayadd); return; }
   const dt = t.closest('[data-daytitle]'); if (dt) { editDayTitle(dt); return; }
   const phm = t.closest('[data-phmenu]');

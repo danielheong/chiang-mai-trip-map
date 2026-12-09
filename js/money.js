@@ -5,8 +5,8 @@
 //     encrypted on the trip code, so both travellers see it.
 // Nothing is stored here; this screen reads both stores and writes each entry to the right one.
 // The baht-per-ringgit rate is one number for both (the most recently changed one wins).
-import * as spend from './expenses.js?v=202612082225';
-import * as bills from './bills.js?v=202612082225';
+import * as spend from './expenses.js?v=202612092244';
+import * as bills from './bills.js?v=202612092244';
 
 const XCATS = spend.XCATS;
 const FILTER_KEY = 'cm-trip-map-money-filter';
@@ -172,7 +172,7 @@ function formFrom(view) {
   const me = bills.meIdx(), ref = view.edit || view.again;
   // + Add on the Shared filter starts as a shared bill split in two (what people expect there); elsewhere as just mine.
   const onShared = bills.hasNames() && me != null && (view.mf || getFilter()) === 'shared';
-  const blank = { amount: '', cur: spend.lastCurrency(), what: '', cat: 'food', date: today(), payer: me ?? 0, whose: onShared ? 'even' : 'mine', mineAmt: '', plan: false };
+  const blank = { amount: '', cur: spend.lastCurrency(), what: '', cat: 'food', date: view.date || today(), payer: me ?? 0, whose: onShared ? 'even' : 'mine', mineAmt: '', plan: false };
   if (!ref) return blank;
   const [k, id] = ref.split(':');
   let f = null;
@@ -260,7 +260,7 @@ export function onSubmit(form, ctx) {
     if (saved && k === 'x') spend.deleteEntry(id);           // was private, now shared
   }
   if (!saved) return;
-  v.edit = null; v.adding = false; v.again = null; v.settle = false;
+  v.edit = null; v.adding = false; v.again = null; v.settle = false; v.date = null;
   ctx.toast(k ? 'Saved' : r.to === 'mine' ? (r.plan ? `Planned ${money(amount, base.cur)}` : `Added ${money(amount, base.cur)}`) : `Added ${money(amount, base.cur)} to shared bills`);
   ctx.rerender();
 }
@@ -268,12 +268,12 @@ export function onSubmit(form, ctx) {
 // Returns true when the click belonged to this screen.
 export function onClick(t, ctx) {
   const v = ctx.view;
-  if (t.closest('[data-madd]')) { v.adding = true; v.edit = null; v.again = null; v.settle = false; ctx.rerender(); refreshWhere(); document.querySelector('#m-amount')?.focus(); return true; }
+  if (t.closest('[data-madd]')) { v.date = null; v.adding = true; v.edit = null; v.again = null; v.settle = false; ctx.rerender(); refreshWhere(); document.querySelector('#m-amount')?.focus(); return true; }
   const ed = t.closest('[data-medit]');
   if (ed) { v.edit = ed.dataset.medit; v.adding = false; v.again = null; v.settle = false; ctx.rerender(); refreshWhere(); return true; }
   const ag = t.closest('[data-magain]');
   if (ag) { v.again = ag.dataset.magain; v.adding = true; v.edit = null; ctx.rerender(); refreshWhere(); return true; }
-  if (t.closest('[data-mcancel]')) { v.edit = null; v.adding = false; v.again = null; v.settle = false; ctx.rerender(); return true; }
+  if (t.closest('[data-mcancel]')) { v.date = null; v.edit = null; v.adding = false; v.again = null; v.settle = false; ctx.rerender(); return true; }
   const del = t.closest('[data-mdel]');
   if (del) {
     const [k, id] = del.dataset.mdel.split(':'), row = del.closest('.xrow');

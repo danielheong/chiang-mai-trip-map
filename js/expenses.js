@@ -5,7 +5,7 @@
 // Entries are encrypted on the device (AES-GCM, key derived from the code) before upload,
 // and stored under a namespace also derived from the code, so the server holds only
 // scrambled text and never sees the code. Same trip_get/trip_put functions as the pins.
-import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202612082225';
+import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202612092244';
 
 const KEY = 'cm-trip-map-expenses';
 const SET_KEY = 'cm-trip-map-expenses-set';
@@ -118,6 +118,13 @@ export function deleteEntry(id) {
 export function spentOn(iso) {
   const list = [...items.filter(x => !x.plan), ...billRows()].filter(x => x.date === iso);
   return list.length ? rm(sum(list)) : '';
+}
+
+// The same entries as a list for the recap: [{ what, text, total }] (nothing planned; total = my share in RM).
+export function spentList(iso) {
+  return [...items.filter(x => !x.plan), ...billRows()].filter(x => x.date === iso)
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map(x => ({ what: x.what || XCATS[x.cat]?.label || 'Spending', text: money(x) + (x.shared ? ' (half counts)' : ''), total: mine(x) }));
 }
 
 const parseNum = s => +String(s).replace(/[,\s]/g, '').replace(/^(rm|฿)/i, '');
