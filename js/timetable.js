@@ -221,9 +221,9 @@ export function onSubmit(form, ctx) {
 // Returns true when the click was for the timetable.
 export function onClick(t, ctx) {
   const add = t.closest('[data-ttadd]');
-  if (add) { ctx.view.tt = { kind: 'entry', day: +add.dataset.ttadd }; ctx.rerender(); ctx.full(); setTimeout(() => document.querySelector('#t-what')?.focus(), 30); return true; }
+  if (add) { ctx.view.tt = { kind: 'entry', day: +add.dataset.ttadd }; ctx.rerender(); ctx.full(); setTimeout(() => document.querySelector('#t-what')?.focus({ preventScroll: true }), 30); return true; }
   const home = t.closest('[data-tthome]');
-  if (home) { ctx.view.tt = { kind: 'entry', day: +home.dataset.tthome, home: true }; ctx.rerender(); ctx.full(); setTimeout(() => document.querySelector('#t-time')?.focus(), 30); return true; }
+  if (home) { ctx.view.tt = { kind: 'entry', day: +home.dataset.tthome, home: true }; ctx.rerender(); ctx.full(); setTimeout(() => document.querySelector('#t-time')?.focus({ preventScroll: true }), 30); return true; }
   const st = t.closest('[data-ttstop]');
   if (st) { ctx.view.tt = { kind: 'stop', id: st.dataset.ttstop }; ctx.rerender(); ctx.full(); return true; }
   const en = t.closest('[data-ttent]');

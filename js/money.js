@@ -5,8 +5,8 @@
 //     encrypted on the trip code, so both travellers see it.
 // Nothing is stored here; this screen reads both stores and writes each entry to the right one.
 // The baht-per-ringgit rate is one number for both (the most recently changed one wins).
-import * as spend from './expenses.js?v=202612111849';
-import * as bills from './bills.js?v=202612111849';
+import * as spend from './expenses.js?v=202612112102';
+import * as bills from './bills.js?v=202612112102';
 
 const XCATS = spend.XCATS;
 const FILTER_KEY = 'cm-trip-map-money-filter';
@@ -268,7 +268,7 @@ export function onSubmit(form, ctx) {
 // Returns true when the click belonged to this screen.
 export function onClick(t, ctx) {
   const v = ctx.view;
-  if (t.closest('[data-madd]')) { v.date = null; v.adding = true; v.edit = null; v.again = null; v.settle = false; ctx.rerender(); refreshWhere(); document.querySelector('#m-amount')?.focus(); return true; }
+  if (t.closest('[data-madd]')) { v.date = null; v.adding = true; v.edit = null; v.again = null; v.settle = false; ctx.rerender(); refreshWhere(); document.querySelector('#m-amount')?.focus({ preventScroll: true }); return true; }
   const ed = t.closest('[data-medit]');
   if (ed) { v.edit = ed.dataset.medit; v.adding = false; v.again = null; v.settle = false; ctx.rerender(); refreshWhere(); return true; }
   const ag = t.closest('[data-magain]');

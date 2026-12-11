@@ -2,29 +2,29 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612111849';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612111849';
-import * as sync from './sync.js?v=202612111849';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612111849';
-import * as spend from './expenses.js?v=202612111849';
-import * as ess from './essentials.js?v=202612111849';
-import * as bills from './bills.js?v=202612111849';
-import * as tt from './timetable.js?v=202612111849';
-import * as money from './money.js?v=202612111849';
-import * as photos from './photos.js?v=202612111849';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612111849';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612111849';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612111849';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612111849';
-import * as tidy from './maptidy.js?v=202612111849';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612111849';
-import * as tr from './transit.js?v=202612111849';
-import * as off from './offline.js?v=202612111849';
-import { offlineHTML, saveOffline } from './offline.js?v=202612111849';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612111849';
-import * as fx from './motion.js?v=202612111849';
-import * as reorder from './reorder.js?v=202612111849';
-import * as usage from './usage.js?v=202612111849';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612112102';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612112102';
+import * as sync from './sync.js?v=202612112102';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612112102';
+import * as spend from './expenses.js?v=202612112102';
+import * as ess from './essentials.js?v=202612112102';
+import * as bills from './bills.js?v=202612112102';
+import * as tt from './timetable.js?v=202612112102';
+import * as money from './money.js?v=202612112102';
+import * as photos from './photos.js?v=202612112102';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612112102';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612112102';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612112102';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612112102';
+import * as tidy from './maptidy.js?v=202612112102';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612112102';
+import * as tr from './transit.js?v=202612112102';
+import * as off from './offline.js?v=202612112102';
+import { offlineHTML, saveOffline } from './offline.js?v=202612112102';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612112102';
+import * as fx from './motion.js?v=202612112102';
+import * as reorder from './reorder.js?v=202612112102';
+import * as usage from './usage.js?v=202612112102';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -513,6 +513,7 @@ function renderPanel() {
   if (qs) {
     if (!hadSheet) { qs.classList.add('enter'); if (isMobile() && $('#panel').dataset.sheet !== 'full') setSheet('full'); }
     $('#panel').appendChild(qs); fitSheet();
+    qs.addEventListener('animationend', () => refitSheet());   // once risen, check the field is in view (slow phones finish late)
   }
   else if (hadSheet && (scrollX || scrollY)) scrollTo(0, 0);   // iOS may have shifted the page to show the keyboard's field
   if (rendering) return;
