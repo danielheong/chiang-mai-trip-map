@@ -5,7 +5,7 @@
 //   `photoAt` (when its photo last changed); a device downloads the photo rows only when a pin's photoAt
 //   differs from the photo it holds. So a new or changed photo costs one download, and nothing otherwise.
 // - Not on view-only links (they only read the pin rows) and not in the pins Export file.
-import { rpc, getCode, isConfigured } from './sync.js?v=202612100000';
+import { rpc, getCode, isConfigured } from './sync.js?v=202612111834';
 
 const KEY = 'cm-trip-map-photos';           // { pinId: { at, d } }
 const PENDING_KEY = 'cm-trip-map-photos-pending';   // { pinId: true }: changes the server hasn't got yet

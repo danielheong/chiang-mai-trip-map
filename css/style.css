@@ -88,8 +88,6 @@ button{cursor:pointer}
 .spin{width:15px;height:15px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;display:inline-block;vertical-align:-3px;margin-right:6px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .placing-mode .search{display:none}
-.pill{border:1.5px solid color-mix(in srgb,var(--ink) 25%,transparent);background:var(--card);border-radius:var(--wobble);padding:7px 13px;font-family:var(--f-hand);font-size:16px;display:inline-flex;align-items:center;gap:6px;box-shadow:var(--shadow);white-space:nowrap}
-.pill[aria-pressed="true"]{background:var(--c-see);border-color:color-mix(in srgb,var(--mustard) 80%,var(--ink))}
 .banner{left:50%;top:12px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--wobble);padding:8px 8px 8px 16px;font-family:var(--f-hand);font-size:17px;display:flex;align-items:center;gap:10px;white-space:nowrap;box-shadow:var(--shadow)}
 .banner button{border:0;border-radius:999px;background:var(--paper);color:var(--ink);padding:3px 12px;font-family:var(--f-hand);font-size:16px}
 
@@ -105,7 +103,6 @@ button{cursor:pointer}
 .fchip[aria-pressed="true"]{border-color:color-mix(in srgb,var(--ink) 30%,transparent);background:var(--card)}
 .fchip[aria-pressed="false"]{opacity:.45}
 .flabel{font-family:var(--f-hand);font-size:15px;color:var(--sage-dk);align-self:center;margin-right:2px}
-.tagfilters{margin-top:8px}
 .tchip{border:1.5px dashed var(--line);background:none;border-radius:var(--wobble);padding:2px 10px;font-family:var(--f-hand);font-size:15px;color:var(--muted)}
 .tchip[aria-pressed="true"]{border-style:solid;border-color:var(--accent-dk);background:var(--c-eat);color:var(--accent-ink)}
 .tclear{border:0;background:none;font-family:var(--f-hand);font-size:15px;color:var(--muted);text-decoration:underline wavy;text-underline-offset:3px;padding:2px 4px}
@@ -256,7 +253,6 @@ button{cursor:pointer}
   .brand h1{font-size:34px}
   .brand .wave{width:36px;margin-bottom:5px}
   .brand p{display:none}
-  .wide-only{display:none}
   .top-actions{flex-wrap:nowrap;gap:6px}
   .top-actions .btn{padding:6px 12px;font-size:16px}
   .app{display:block;position:relative;flex:1;min-height:0;max-width:none}
@@ -452,10 +448,6 @@ button{cursor:pointer}
 .joinhint p{margin:4px 0 8px;font-size:13.5px}
 
 /* ---------- private spending log (js/expenses.js) ---------- */
-.xtotal{background:var(--c-nature);border:1.6px solid color-mix(in srgb,var(--sage-dk) 55%,transparent);border-radius:var(--wobble);padding:12px 18px;display:grid;gap:0}
-.xtotal span{font-family:var(--f-hand);font-size:17px;color:var(--sage-dk)}
-.xtotal b{font-family:var(--f-title);font-size:44px;line-height:1;letter-spacing:.04em;font-variant-numeric:tabular-nums}
-.xtotal small{color:var(--muted);font-size:13px;margin-top:4px}
 .xcats{display:grid;gap:5px}
 .xcat{display:grid;grid-template-columns:minmax(0,9.5em) 1fr auto;gap:8px;align-items:center;font-size:13px}
 .xcat span{font-family:var(--f-hand);font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -495,15 +487,10 @@ button{cursor:pointer}
 .xstline{margin:0;display:flex;align-items:center;gap:8px;font-size:14px}
 .xst{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
 .xst.ok{background:var(--ok)}.xst.error{background:var(--danger)}.xst.syncing{background:var(--mustard)}
-.xtotal span em{font-style:normal;color:var(--muted);font-size:15px}
-.xtotal small strong{color:var(--ink)}
-.xtotal.over{background:var(--c-eat);border-color:color-mix(in srgb,var(--danger) 55%,transparent)}
-.xtotal.over span{color:var(--danger)}
 .xbar{position:relative;display:block;height:14px;margin:8px 0 2px;background:var(--card);border:1.3px solid color-mix(in srgb,var(--ink) 45%,transparent);border-radius:9px;overflow:hidden}
 .xbar b,.xbar u{position:absolute;inset:0 auto 0 0;display:block;height:auto;font-size:0;text-decoration:none}
 .xbar u{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--sage-dk) 30%,transparent) 0 4px,transparent 4px 8px)}
 .xbar b{background:var(--sage-dk);border-radius:0 7px 7px 0}
-.xtotal.over .xbar b{background:var(--danger)}
 .xcat i{position:relative}
 .xcat i u{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 22%,transparent) 0 3px,transparent 3px 6px);border-radius:8px}
 .xcat i b{position:relative}
@@ -691,10 +678,6 @@ button{cursor:pointer}
 /* ---------- Shared bills ---------- */
 .bwho{border:1.5px solid var(--line);background:var(--paper);border-radius:999px;padding:3px 12px;font-family:var(--f-hand);font-size:16px;color:var(--ink);cursor:pointer}
 .bwho:hover{border-color:var(--accent-dk)}
-.bills .xtotal .row{margin-top:10px;align-items:center;flex-wrap:wrap}
-.bills .xtotal .btn{padding:6px 16px}
-.bills .xtotal.owe{background:var(--c-cafe)}
-.bills .xtotal.owe span{color:var(--ink)}
 .bsettlerow span{font-family:var(--f-body);font-size:14px;font-weight:700;color:var(--ink);flex:1 1 100%}
 .bseg{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
 .bseg legend{padding:0;margin-bottom:4px}
@@ -706,17 +689,12 @@ button{cursor:pointer}
 .bseg input:focus-visible + span{outline:2px solid var(--accent-dk);outline-offset:2px}
 .bpick{display:grid;gap:10px}
 .bpick .btn{padding:14px 16px;font-size:22px}
-.bsum{border-top:1.5px dashed var(--line);padding-top:12px;display:grid;gap:4px}
-.bsum p{margin:0;font-size:15px;font-variant-numeric:tabular-nums}
-.bsum p b{font-family:var(--f-hand);font-weight:400;font-size:18px;margin-right:6px}
-.bsum small{color:var(--muted);font-size:12.5px}
 .bsettle{cursor:default}
 .bsettle:hover{background:none}
 .bsettle .xdot{background:var(--paper-2)}
 .bills .l small.opt{font-weight:400;text-transform:none;letter-spacing:0}
 .xnodel{visibility:hidden}
 .xadd .fine .linkbtn{font-size:15px}
-.bills .xtotal b i{font-family:var(--f-hand);font-style:normal;font-weight:400;font-size:.62em;margin-right:3px;vertical-align:.12em}
 
 /* ---------- phone navigation: bottom tab bar ---------- */
 .tabbar{display:none}
@@ -741,7 +719,6 @@ button{cursor:pointer}
 .tab.add svg{stroke-width:2.6}
 .tab.warn::after{content:"";position:absolute;top:3px;left:calc(50% + 10px);width:9px;height:9px;border-radius:50%;background:var(--danger);border:1.5px solid var(--card)}
 @media (prefers-reduced-motion:reduce){.tab::before,.tab.add i{transition:none}}
-.moneyseg{display:inline-flex;margin:2px 0 0}
 
 /* ---------- Trip tab ---------- */
 .trip{display:flex;flex-direction:column;gap:8px;padding:2px 4px 12px}
@@ -787,7 +764,7 @@ html.theming::view-transition-new(root){z-index:2}
 }
 :root[data-theme="night"] .tab::before{background:color-mix(in srgb,var(--mustard) 78%,var(--card))}
 /* Pastel surfaces keep their paper look at night, like notes pinned on a dark board, so their text goes back to ink. */
-:root[data-theme="night"] :is(.pill[aria-pressed="true"],.tchip[aria-pressed="true"],.tg.edit,.btn.go,.btn.done,.donebtn,.joinhint,.xtotal,.tnote.good,.sortnote,.bseg input:checked + span,.dcard,.staycard){
+:root[data-theme="night"] :is(.tchip[aria-pressed="true"],.tg.edit,.btn.go,.btn.done,.donebtn,.joinhint,.tnote.good,.sortnote,.bseg input:checked + span,.dcard,.staycard){
   --paper:#F4EEDF; --paper-2:#EDE5D1; --card:#FBF7EE; --ink:#3F3A31; --muted:#6B6455; --line:#DDD3BC; --label:#5F7449;
   --sage-dk:#5F7449; --accent-dk:#B86A59; --danger:#B5483A; --ok:#6E8F52; color:var(--ink)}
 :root[data-theme="night"] .paper{opacity:.28}
@@ -897,9 +874,7 @@ html.theming::view-transition-new(root){z-index:2}
 .tcard{border-color:color-mix(in srgb,var(--teal) 55%,transparent)}
 .tcard .eyebrow,.nextcard .eyebrow{color:var(--accent-dk)}
 /* strong paints stay off big surfaces: these keep a thinner wash */
-.xtotal,.tnote.good{background:color-mix(in srgb,var(--c-nature) 55%,#FFFCF3)}
-.xtotal.over{background:color-mix(in srgb,var(--c-eat) 55%,#FFFCF3)}
-.bills .xtotal.owe{background:color-mix(in srgb,var(--c-cafe) 55%,#FFFCF3)}
+.tnote.good{background:color-mix(in srgb,var(--c-nature) 55%,#FFFCF3)}
 .joinhint,.sortnote{background:color-mix(in srgb,var(--c-see) 50%,#FFFCF3)}
 :root[data-theme="night"] .nextcard{--paper:#F4EEDF;--paper-2:#EDE5D1;--card:#FBF7EE;--ink:#3F3A31;--muted:#6B6455;--line:#DDD3BC;--label:#5F7449;--sage-dk:#5F7449;--accent-dk:#B86A59;--ok:#6E8F52;color:var(--ink)}
 
@@ -996,7 +971,6 @@ svg .w{stroke:none;fill:var(--w,var(--c-other))}
 @media (prefers-reduced-motion:reduce){.askwrap{animation:none}}
 
 /* Money: the Shared bills / My spending switch sits under the title, like Today / All days. */
-.phead .moneyseg{margin-top:8px}
 
 /* Painted form controls: no grey phone-default dropdown arrows, ticks or date boxes next to the painted cards. */
 select{-webkit-appearance:none;appearance:none;
@@ -1020,15 +994,10 @@ input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;font-f
 .stampv{border-color:#176666;color:#176666}
 :root[data-theme="night"] .stampv{border-color:#7FD0C8;color:#7FD0C8}
 .nextcard .eyebrow{color:#A8331F}
-:root[data-theme="night"] :is(.xtotal,.tnote.good){--label:#4C5E3A;--sage-dk:#4C5E3A}
-.xtotal span{color:color-mix(in srgb,var(--sage-dk) 80%,#000)}
+:root[data-theme="night"] .tnote.good{--label:#4C5E3A;--sage-dk:#4C5E3A}
 
 /* ---------- batch 2 (18 Nov 2026) ---------- */
 /* Money: summary first; adding and editing happen in a sheet over the panel (.qsheet-wrap, lifted by renderPanel). */
-.xtop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.xtop > div{display:grid}
-.xaddbtn{flex:none;min-height:40px}
-.bills .xtotal .row .btn{min-height:40px}
 .qsheet-wrap{position:absolute;inset:0;z-index:30;background:rgba(40,34,28,.32);display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:0;padding:0;border-radius:inherit;overflow:hidden}
 .qsheet{border:0;border-top:1.5px solid var(--line);width:100%;max-height:92%;overflow:auto;overscroll-behavior:contain;background:var(--card);background-image:var(--grain);background-size:300px;
   border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(40,30,20,.22);padding:14px 16px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
@@ -1177,8 +1146,6 @@ input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;font-f
 .ttany .tttime{padding-top:0}
 .ttany .ttrail::before{display:none}
 .ttany .ttrail i{border-style:dashed}
-.ttempty{margin:4px 2px}
-.sttime{font:700 12px/1 var(--f-body);font-variant-numeric:tabular-nums;color:var(--ink)}
 .qtimes{display:flex;gap:10px;flex-wrap:wrap}.qtimes .qdate{flex:1 1 140px}
 .ftime{margin-top:8px}.ftime .opt{font-size:15px}
 /* desktop: all days as columns */
@@ -1231,16 +1198,7 @@ button.tttime:hover{text-decoration:underline}
 .ttday .dtitle{margin:0 0 4px}
 
 /* ---------- Money: one list (30 Nov 2026, js/money.js) ---------- */
-.mcols{display:flex;flex-wrap:wrap;gap:6px 14px;min-width:0}
-.mcol{display:flex;flex-direction:column;flex:1 1 0;min-width:0}
-.mcol > span{overflow-wrap:anywhere}
-.mcol > span em{display:block;font-size:13px}
 .money,.money > *{min-width:0;max-width:100%}
-.money .xtotal{overflow:hidden}
-.mcol.owe span{color:var(--danger)}
-.mtotal b{font-size:clamp(28px,8.5vw,38px);white-space:nowrap}
-.money .xtotal b i{font-family:var(--f-hand);font-style:normal;font-weight:400;font-size:.62em;margin-right:3px;vertical-align:.12em}
-.mtotal .row{margin-top:10px}
 .mfilter{margin:12px 0 4px}
 .minvite{display:grid;gap:2px;width:100%;text-align:left;margin:12px 0 4px;padding:10px 14px;border:1.6px dashed color-mix(in srgb,var(--ink) 30%,transparent);border-radius:14px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
 .minvite b{font-family:var(--f-hand);font-weight:400;font-size:17px}

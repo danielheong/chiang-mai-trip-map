@@ -2,28 +2,28 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612100000';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612100000';
-import * as sync from './sync.js?v=202612100000';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612100000';
-import * as spend from './expenses.js?v=202612100000';
-import * as ess from './essentials.js?v=202612100000';
-import * as bills from './bills.js?v=202612100000';
-import * as tt from './timetable.js?v=202612100000';
-import * as money from './money.js?v=202612100000';
-import * as photos from './photos.js?v=202612100000';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612100000';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612100000';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612100000';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612100000';
-import * as tidy from './maptidy.js?v=202612100000';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612100000';
-import * as tr from './transit.js?v=202612100000';
-import * as off from './offline.js?v=202612100000';
-import { offlineHTML, saveOffline } from './offline.js?v=202612100000';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612100000';
-import * as fx from './motion.js?v=202612100000';
-import * as reorder from './reorder.js?v=202612100000';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612111834';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612111834';
+import * as sync from './sync.js?v=202612111834';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612111834';
+import * as spend from './expenses.js?v=202612111834';
+import * as ess from './essentials.js?v=202612111834';
+import * as bills from './bills.js?v=202612111834';
+import * as tt from './timetable.js?v=202612111834';
+import * as money from './money.js?v=202612111834';
+import * as photos from './photos.js?v=202612111834';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612111834';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612111834';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612111834';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612111834';
+import * as tidy from './maptidy.js?v=202612111834';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612111834';
+import * as tr from './transit.js?v=202612111834';
+import * as off from './offline.js?v=202612111834';
+import { offlineHTML, saveOffline } from './offline.js?v=202612111834';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612111834';
+import * as fx from './motion.js?v=202612111834';
+import * as reorder from './reorder.js?v=202612111834';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -508,7 +508,10 @@ function renderPanel() {
   // Money's add/edit sheet is rendered with the list, then lifted out so it covers the whole panel (and the
   // list can't scroll it away). It only animates in when it newly opens, not on every re-render.
   const qs = $('#pbody .qsheet-wrap');
-  if (qs) { if (!hadSheet) qs.classList.add('enter'); $('#panel').appendChild(qs); }
+  if (qs) {
+    if (!hadSheet) { qs.classList.add('enter'); if (isMobile() && $('#panel').dataset.sheet !== 'full') setSheet('full'); }
+    $('#panel').appendChild(qs); fitSheet();
+  }
   else if (hadSheet && (scrollX || scrollY)) scrollTo(0, 0);   // iOS may have shifted the page to show the keyboard's field
   if (rendering) return;
   shownScreen = screenNow();
@@ -697,8 +700,6 @@ function renderPanelInner() {
   }
 
   if (view.kind === 'sync') { renderSyncPanel(head, body); return; }
-  if (view.kind === 'offline') { head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button><h2 style="margin-top:6px">Offline map</h2>`; body.innerHTML = offlineHTML(); return; }
-  if (view.kind === 'share') { head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button><h2 style="margin-top:6px">Share trip</h2>`; body.innerHTML = shareHTML(); return; }
   if (view.kind === 'import') { renderImportPanel(head, body); return; }
   if (view.kind === 'daypick') { renderDayPick(head, body); return; }
   if (view.kind === 'sort') { renderSort(head, body); return; }
@@ -1002,17 +1003,15 @@ function openMainMenu() {
     ${pi('theme', isNight() ? ICO.sun : ICO.moon, isNight() ? 'Day mode' : 'Night mode', themePref === 'auto' ? 'Now following this device' : 'Switch the look of the whole map')}`,
   act => {
     if (act === 'theme') { setTheme(isNight() ? 'day' : 'night', $('#menuBtn')); return; }
-    const go = kind => { if (guardEdit(() => go(kind))) return; draft = null; setMode('browse'); view = { kind }; renderMap(); renderPanel(); setSheet('full'); };
     if (act === 'essentials') openEssentials();
     else if (act === 'money') openMoney();
     else if (act === 'sync') openSync();
-    else if (act === 'offline' || act === 'share') go(act);
     else if (act === 'export') exportPins();
     else if (act === 'import') $('#importFile').click();
   });
 }
 /* ---------- phone navigation: one bottom bar (Map, Plan, Add, Money, Trip) ---------- */
-const TRIP_VIEWS = ['trip', 'essentials', 'sync', 'offline', 'share'];
+const TRIP_VIEWS = ['trip', 'essentials', 'sync'];
 const useTabs = () => isMobile() && !viewOnly;
 function currentTab() {
   const k = view.kind;
@@ -1675,7 +1674,7 @@ function startLocate() {
 }
 
 
-off.setup(m => toast(m), () => { if (['offline', 'sync', 'trip'].includes(view.kind)) renderPanel(); });
+off.setup(m => toast(m), () => { if (['sync', 'trip'].includes(view.kind)) renderPanel(); });
 // Once a device is on a trip, save the offline map by itself (once; "Update offline map" redoes it).
 function autoOffline() { if (!viewOnly && sync.getCode() && !off.savedAt() && navigator.onLine) setTimeout(() => saveOffline(true), 8000); }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -1684,13 +1683,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 
 
 /* ---------- sharing ---------- */
-function shareHTML() {
-  if (!sync.isConfigured() || !sync.getCode()) return `<div class="idea offl"><span class="l golabel">Share with travel buddies</span><p class="fine" style="margin:0">Create a trip code above first. Then you can share a link that lets friends add places with you, or one that only lets them look.</p></div>`;
-  return `<div class="idea offl"><span class="l golabel">Share with travel buddies</span>
-    <p class="fine" style="margin:0"><b>Plan together:</b> send them the phone link above. They see and edit the same pins as you.</p>
-    <p class="fine" style="margin:0"><b>Just to look:</b> a separate link that shows your map and plan, but can’t change anything.</p>
-    <div class="row"><button type="button" class="btn" data-viewlink>Copy view-only link</button></div></div>`;
-}
 async function copyViewLink() {
   try {
     const code = await sync.rpc('trip_view_code', { p_trip: sync.getCode() });
@@ -2075,6 +2067,43 @@ function keepVisible(ll) {
   panelEl.dataset.sheet = 'peek'; placeSheet(0);
 })();
 map.on('dragstart', () => { if (isMobile() && panelEl.dataset.sheet === 'full') setSheet('half'); });
+
+// The add/edit and time sheets (.qsheet-wrap) sit at the bottom of the panel. On an iPhone the keyboard
+// covers the bottom of the page without making it shorter, so the form ended up behind the keyboard and,
+// since it fitted the panel, had nothing to scroll; iOS only jumped to the field once a key was typed.
+// Keep the sheet inside the part of the screen that is really visible (above the keyboard, below any
+// shift iOS gave the page), so it becomes scrollable and the field being typed in stays in view.
+function fitSheet() {
+  const wrap = $('#panel > .qsheet-wrap');
+  if (!wrap) return;
+  if (!isMobile()) { wrap.style.paddingTop = wrap.style.paddingBottom = ''; return; }
+  const p = $('#panel'), r = p.getBoundingClientRect(), vv = window.visualViewport;
+  // Measure where the panel is headed, not where its slide is right now.
+  const t = getComputedStyle(p).transform, cur = t && t !== 'none' ? new DOMMatrix(t).m42 : 0;
+  const goal = +(/translate3d\(0px?,\s*(-?[\d.]+)px/.exec(p.style.transform)?.[1] ?? cur);
+  const top = r.top - cur + goal, bottom = r.bottom - cur + goal;
+  const seeTop = vv ? vv.offsetTop : 0, seeBottom = vv ? vv.offsetTop + vv.height : innerHeight;
+  wrap.style.paddingTop = Math.max(0, Math.round(seeTop - top)) + 'px';
+  wrap.style.paddingBottom = Math.max(0, Math.round(bottom - seeBottom)) + 'px';
+}
+// Scroll the sheet (not the page) so the focused field is in view.
+function showField(el) {
+  const sh = el?.closest?.('.qsheet');
+  if (!sh) return;
+  const a = el.getBoundingClientRect(), b = sh.getBoundingClientRect(), m = 12;
+  if (a.bottom > b.bottom - m) sh.scrollTop += a.bottom - (b.bottom - m);
+  else if (a.top < b.top + m) sh.scrollTop -= b.top + m - a.top;
+}
+const refitSheet = () => { if (!$('#panel > .qsheet-wrap')) return; fitSheet(); showField(document.activeElement); };
+window.visualViewport?.addEventListener('resize', refitSheet);
+window.visualViewport?.addEventListener('scroll', refitSheet);
+addEventListener('resize', refitSheet);
+panelEl.addEventListener('transitionend', e => { if (e.target === panelEl) refitSheet(); });
+// The keyboard takes a moment to come up; check again once it has.
+panelEl.addEventListener('focusin', e => {
+  if (!e.target.closest('.qsheet-wrap')) return;
+  refitSheet(); setTimeout(refitSheet, 350);
+});
 
 /* ---------- flows ---------- */
 // The picture on the clipboard (Paste buttons). Safari asks with a small "Paste" bubble first.
@@ -2476,8 +2505,8 @@ $('#bannerCancel').addEventListener('click', () => setMode('browse'));
 const openSync = () => { if (guardEdit(openSync)) return; draft = null; setMode('browse'); view = { kind: 'sync' }; renderMap(); renderPanel(); setSheet('half'); };
 $('#pfoot').addEventListener('click', openSync);
 // Money (js/money.js): one list over the private spending log (js/expenses.js) and the shared bills (js/bills.js).
-const spendCtx = () => ({ view, toast, toastAction, copyText, rerender: renderPanel, openBills: () => openMoney(), moveSplit: () => false });
-const billsCtx = () => ({ view, toast, toastAction, rerender: renderPanel, cats: spend.XCATS, celebrate });
+const spendCtx = () => ({ toast, copyText, rerender: renderPanel });
+const billsCtx = () => ({ view, toast, rerender: renderPanel });
 const moneyCtx = () => ({ view, toast, toastAction, rerender: renderPanel, celebrate, flip: armFlip, leave: fx.leave });
 function openMoney() { if (guardEdit(openMoney)) return; draft = null; setMode('browse'); view = { kind: 'money', edit: null }; navMap(); renderPanel(); setSheet('full'); setTimeout(() => bills.syncNow(), SLIDE_MS + 60); }
 document.querySelector('.panel').addEventListener('submit', e => {
@@ -2508,7 +2537,6 @@ document.querySelector('.panel').addEventListener('click', e => {
     const act = trp.dataset.trip;
     if (act === 'essentials') openEssentials();
     else if (act === 'sync') { openSync(); setSheet('full'); }
-    else if (act === 'offline' || act === 'share') { view = { kind: act }; renderPanel(); setSheet('full'); }
     else if (act === 'export') exportPins();
     else if (act === 'import') $('#importFile').click();
     return;
@@ -2618,7 +2646,6 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (t.closest('[data-unlinkyes]')) { sync.clearCode(); renderPanel(); toast('Sync stopped on this device'); return; }
   const tf = t.closest('[data-tf]');
   if (tf) { const k = tf.dataset.tf.toLowerCase(); tagFilter.has(k) ? tagFilter.delete(k) : tagFilter.add(k); renderMap(); renderPanel(); return; }
-  if (t.closest('[data-tfclear]')) { tagFilter.clear(); renderMap(); renderPanel(); return; }
   const un = t.closest('[data-untag]');
   if (un && draft) { draft.tags.splice(+un.dataset.untag, 1); renderTagEditor(true); return; }
   const at = t.closest('[data-addtag]');

@@ -7,7 +7,7 @@
 // Sync: every bill is encrypted in the browser with a key derived from the trip code and
 // stored under a separate, derived namespace. So devices with the trip code share the bills,
 // the server can't read them, and view-only links never include them.
-import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202612100000';
+import { rpc, isConfigured, getCode, syncRows, onSyncTick } from './sync.js?v=202612111834';
 
 const KEY = 'cm-trip-map-bills';
 const SET_KEY = 'cm-trip-map-bills-set';       // { names: [a, b], rate, updatedAt }
@@ -25,7 +25,6 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 const r2 = n => Math.round(n * 100) / 100;
 const newId = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const parseNum = s => +String(s).replace(/[,\s]/g, '').replace(/^(rm|฿)/i, '');
 const num = (n, dp) => n.toLocaleString('en-MY', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const baht = n => '฿' + num(n, Math.abs(n % 1) > 0.004 ? 2 : 0);
 const rm = n => 'RM ' + num(n, 2);
@@ -108,15 +107,6 @@ export function myShares() {
     full: b.amount, whole: shareOf(b, me) >= b.amount, paidByMe: b.payer === me, other: set.names[1 - me] || 'the other person',
   }));
 }
-// Bills handed over from the private log's old "split in two" entries: paid by this device's person, split evenly.
-export function addMine(list) {
-  if (me == null) return 0;
-  const fresh = list.map(x => clean({ amount: x.amount, cur: x.cur, what: x.what, cat: x.cat, date: x.date, payer: me, split: 'even', createdAt: x.createdAt, updatedAt: Date.now() })).filter(Boolean);
-  items = [...items, ...fresh];
-  persist();
-  return fresh.length;
-}
-
 /* ---------- used by the Money screen (js/money.js) ---------- */
 export const rows = () => items;
 export const names = () => set.names;
@@ -151,11 +141,6 @@ export function settleNow() {
 export { countDown, syncNote as billsSyncNote };
 
 /* ---------- panel ---------- */
-const who = i => `${esc(set.names[i])}${i === me ? ' <small>(you)</small>' : ''}`;
-function dayLabel(iso) {
-  const d = new Date(iso + 'T12:00:00');
-  return iso === today() ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-}
 function splitText(b) {
   if (b.split === 'even') return 'split evenly';
   if (b.split === 'exact') return `${esc(set.names[0])} ${money(shareOf(b, 0), b.cur)} · ${esc(set.names[1])} ${money(shareOf(b, 1), b.cur)}`;
@@ -202,37 +187,17 @@ export function pickHTML() {
 }
 
 /* ---------- events ---------- */
+// The two names (first setup or a rename).
 export function onSubmit(form, ctx) {
   const $ = id => form.querySelector(id);
-  if (form.matches('[data-bsetup]')) {
-    const a = name($('#b-n0').value), b = name($('#b-n1').value);
-    if (!a || !b) { ctx.toast('Type both names'); $(a ? '#b-n1' : '#b-n0').focus(); return; }
-    if (a.toLowerCase() === b.toLowerCase()) { ctx.toast('The two names need to be different'); $('#b-n1').focus(); return; }
-    const first = !hasNames();
-    const now = Date.now();
-    set = { ...set, names: [a, b], updatedAt: now, renamedAt: first ? set.renamedAt : now };
-    setMe(first ? 0 : me);
-    ctx.view.names = false; persist(); ctx.rerender(); ctx.toast(first ? `Ready. This device is ${a}’s` : `Names saved. You’re ${set.names[me]}; who paid what is unchanged`);
-    return;
-  }
-  const amount = parseNum($('#b-amount').value);
-  if (!isFinite(amount) || amount <= 0) { ctx.toast('Type the full amount first'); $('#b-amount').focus(); return; }
-  const split = $('#b-split').value;
-  let share0 = 0;
-  if (split === 'exact') {
-    const mineAmt = parseNum($('#b-share').value);
-    if (!$('#b-share').value.trim() || !isFinite(mineAmt) || mineAmt < 0 || mineAmt > amount) { ctx.toast('Your part should be between 0 and the full amount'); $('#b-share').focus(); return; }
-    share0 = me === 0 ? mineAmt : amount - mineAmt;
-  }
-  const prev = ctx.view.edit ? items.find(b => b.id === ctx.view.edit) : null;
-  const pick = n => form.querySelector(`[name="${n}"]:checked`)?.value;
-  const b = clean({ id: prev?.id, createdAt: prev?.createdAt, amount, cur: pick('b-cur') || lastCur, what: $('#b-what').value, cat: pick('b-cat') || 'misc', date: $('#b-date').value,
-    payer: +(form.querySelector('[name="b-payer"]:checked')?.value ?? me), split, share0, updatedAt: Date.now() });
-  if (!b) return;
-  items = prev ? items.map(y => (y.id === prev.id ? b : y)) : [...items, b];
-  lastCur = b.cur; ctx.view.edit = null; ctx.view.adding = false; ctx.view.settle = false; ctx.view.again = null;
-  ctx.toast(persist() ? (prev ? 'Saved' : `Added ${money(b.amount, b.cur)}`) : 'Couldn’t save in this browser');
-  ctx.rerender();
+  const a = name($('#b-n0').value), b = name($('#b-n1').value);
+  if (!a || !b) { ctx.toast('Type both names'); $(a ? '#b-n1' : '#b-n0').focus(); return; }
+  if (a.toLowerCase() === b.toLowerCase()) { ctx.toast('The two names need to be different'); $('#b-n1').focus(); return; }
+  const first = !hasNames();
+  const now = Date.now();
+  set = { ...set, names: [a, b], updatedAt: now, renamedAt: first ? set.renamedAt : now };
+  setMe(first ? 0 : me);
+  ctx.view.names = false; persist(); ctx.rerender(); ctx.toast(first ? `Ready. This device is ${a}’s` : `Names saved. You’re ${set.names[me]}; who paid what is unchanged`);
 }
 
 // Returns true when the click was for this panel.
@@ -244,33 +209,7 @@ export function onClick(t, ctx) {
   const pick = t.closest('[data-bme]');
   if (pick) { setMe(+pick.dataset.bme); v.pick = false; ctx.rerender(); ctx.toast(`This device is ${set.names[me]}’s`); hooks?.onChange?.(); return true; }
   if (t.closest('[data-bcancel]')) { v.edit = null; v.adding = false; v.pick = false; v.names = false; v.settle = false; v.again = null; ctx.rerender(); return true; }
-  const ag = t.closest('[data-bagain]');
-  if (ag) { v.again = ag.dataset.bagain; v.adding = true; v.edit = null; v.settle = false; ctx.rerender(); return true; }
-  if (t.closest('[data-badd]')) { v.adding = true; v.edit = null; v.settle = false; v.again = null; ctx.rerender(); document.querySelector('#b-amount')?.focus(); return true; }
   if (t.closest('[data-bsetupgo]')) { v.setup = true; ctx.rerender(); document.querySelector('#b-n0')?.focus(); return true; }
-  const ed = t.closest('[data-bedit]');
-  if (ed) { v.edit = ed.dataset.bedit; v.adding = false; v.settle = false; ctx.rerender(); document.querySelector('#b-amount')?.focus(); return true; }
-  const del = t.closest('[data-bdel]');
-  if (del) {
-    const b = items.find(y => y.id === del.dataset.bdel); if (!b) return true;
-    items = items.filter(y => y !== b); const tb = read(TOMB_KEY, {}); tb[b.id] = Date.now(); write(TOMB_KEY, tb); persist();
-    if (v.edit === b.id) v.edit = null;
-    ctx.rerender();
-    ctx.toastAction(`Deleted ${money(b.amount, b.cur)}`, 'Undo', () => { const t2 = read(TOMB_KEY, {}); delete t2[b.id]; write(TOMB_KEY, t2); items = [...items, { ...b, updatedAt: Date.now() }]; persist(); ctx.rerender(); });
-    return true;
-  }
-  if (t.closest('[data-bsettle]')) { v.settle = true; ctx.rerender(); return true; }
-  if (t.closest('[data-bsettleyes]')) {
-    const bal = balance(), amt = r2(Math.abs(bal));
-    if (amt >= 0.5) {
-      // bal > 0 means person 1 owes person 0, so person 1 is the one paying back.
-      items = [...items, clean({ kind: 'settle', amount: amt, cur: 'THB', payer: bal > 0 ? 1 : 0, date: today(), updatedAt: Date.now() })];
-      persist(); ctx.toast('Settled up. All square.');
-    }
-    v.settle = false; ctx.rerender();
-    if (amt >= 0.5) { countDown(document.querySelector('.bills .xtotal b'), Math.round(amt)); ctx.celebrate?.(); }
-    return true;
-  }
   return false;
 }
 
@@ -285,27 +224,6 @@ function countDown(el, from) {
     if (k < 1 && txt.isConnected) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
-}
-
-export function onChange(t, ctx) {
-  if (t.id === 'b-split') { const ex = document.querySelector('#b-exact'); if (ex) { ex.hidden = t.value !== 'exact'; if (!ex.hidden) document.querySelector('#b-share')?.focus(); } return true; }
-  if (t.id !== 'b-rate') return false;
-  const r = parseNum(t.value);
-  if (isFinite(r) && r > 0.01 && r < 1000) { set = { ...set, rate: Math.round(r * 1000) / 1000, updatedAt: Date.now() }; persist(); ctx.toast(`Rough conversion now ${num(set.rate, 2)} baht per RM, for both of you`); }
-  else ctx.toast('That rate doesn’t look right');
-  keepForm(ctx.rerender);
-  return true;
-}
-
-// Re-render without losing what is being typed in the add form.
-export function keepForm(rerender) {
-  const ids = ['b-amount', 'b-cur', 'b-what', 'b-split', 'b-share', 'b-cat', 'b-date', 'b-n0', 'b-n1'];
-  const vals = ids.map(id => document.getElementById(id)?.value), payer = document.querySelector('[name="b-payer"]:checked')?.value, focus = document.activeElement?.id;
-  rerender();
-  ids.forEach((id, i) => { const el = document.getElementById(id); if (el && vals[i] != null) el.value = vals[i]; });
-  if (payer != null) { const el = document.querySelector(`[name="b-payer"][value="${payer}"]`); if (el) el.checked = true; }
-  const ex = document.getElementById('b-exact'), sp = document.getElementById('b-split'); if (ex && sp) ex.hidden = sp.value !== 'exact';
-  if (ids.includes(focus)) document.getElementById(focus)?.focus();
 }
 
 /* ---------- encrypted sync between devices that share the trip code ---------- */

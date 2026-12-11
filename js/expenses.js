@@ -5,7 +5,7 @@
 // Entries are encrypted on the device (AES-GCM, key derived from the code) before upload,
 // and stored under a namespace also derived from the code, so the server holds only
 // scrambled text and never sees the code. Same trip_get/trip_put functions as the pins.
-import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202612100000';
+import { rpc, isConfigured, syncRows, onSyncTick } from './sync.js?v=202612111834';
 
 const KEY = 'cm-trip-map-expenses';
 const SET_KEY = 'cm-trip-map-expenses-set';
@@ -83,11 +83,6 @@ export const sum = list => list.reduce((t, x) => t + mine(x), 0);
 const num = (n, dp) => n.toLocaleString('en-MY', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const rm = n => 'RM ' + num(n, 2);
 const money = x => (x.cur === 'MYR' ? rm(x.amount) : '฿' + num(x.amount, x.amount % 1 ? 2 : 0));
-function dayLabel(iso) {
-  const d = new Date(iso + 'T12:00:00');
-  return iso === today() ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-}
-
 /* ---------- used by the Money screen (js/money.js) ---------- */
 export const entries = () => items;
 export const myBillRows = () => billRows();
@@ -127,51 +122,9 @@ export function spentList(iso) {
     .map(x => ({ what: x.what || XCATS[x.cat]?.label || 'Spending', text: money(x) + (x.shared ? ' (half counts)' : ''), total: mine(x) }));
 }
 
-const parseNum = s => +String(s).replace(/[,\s]/g, '').replace(/^(rm|฿)/i, '');
-
-// Returns true when it handled the form submit.
-export function onSubmit(form, ctx) {
-  const $ = id => form.querySelector(id) || document.querySelector(id);
-  const amount = parseNum($('#x-amount').value);
-  if (!isFinite(amount) || amount <= 0) { ctx.toast('Type an amount first'); $('#x-amount').focus(); return true; }
-  const prev = ctx.view.edit ? items.find(x => x.id === ctx.view.edit) : null;
-  const pick = n => form.querySelector(`[name="${n}"]:checked`)?.value;
-  const x = clean({ id: prev?.id, createdAt: prev?.createdAt, amount, cur: pick('x-cur') || lastCur, what: $('#x-what').value, cat: pick('x-cat') || 'misc', date: $('#x-date').value, shared: $('#x-shared').checked, plan: $('#x-plan').checked, updatedAt: Date.now() });
-  if (!x) return true;
-  items = prev ? items.map(y => (y.id === prev.id ? x : y)) : [...items, x];
-  lastCur = x.cur;
-  ctx.view.edit = null; ctx.view.adding = false; ctx.view.again = null;
-  ctx.toast(persist() ? (prev ? 'Saved' : x.plan ? `Planned ${money(x)}` : `Added ${money(x)}`) : 'Couldn’t save in this browser');
-  ctx.rerender();
-  return true;
-}
-
-// Returns true when the click was for the spending panel.
+// Clicks in the spending-sync part of Devices & sharing (syncHTML). Returns true when handled.
 export function onClick(t, ctx) {
-  if (t.closest('[data-xbills]')) { ctx.view.adding = false; ctx.openBills(); return true; }
-  const ag = t.closest('[data-xagain]');
-  if (ag) { ctx.view.again = ag.dataset.xagain; ctx.view.adding = true; ctx.view.edit = null; ctx.rerender(); return true; }
-  if (t.closest('[data-xadd]')) { ctx.view.adding = true; ctx.view.edit = null; ctx.view.again = null; ctx.rerender(); document.querySelector('#x-amount')?.focus(); return true; }
-  if (t.closest('[data-xmove]')) {
-    const old = items.filter(x => x.shared && !x.plan);
-    if (!old.length || !ctx.moveSplit(old)) return true;   // moveSplit explains itself when it can't
-    const tb = read(TOMB_KEY, {}); for (const x of old) tb[x.id] = Date.now(); write(TOMB_KEY, tb);
-    items = items.filter(x => !old.includes(x)); persist(); ctx.rerender();
-    ctx.toast(`Moved ${old.length} to Shared bills`);
-    return true;
-  }
-  const ed = t.closest('[data-xedit]');
-  if (ed) { ctx.view.edit = ed.dataset.xedit; ctx.view.adding = false; ctx.rerender(); document.querySelector('#x-amount')?.focus(); return true; }
-  if (t.closest('[data-xcancel]')) { ctx.view.edit = null; ctx.view.adding = false; ctx.view.again = null; ctx.rerender(); return true; }
-  const del = t.closest('[data-xdel]');
-  if (del) {
-    const x = items.find(y => y.id === del.dataset.xdel); if (!x) return true;
-    items = items.filter(y => y !== x); const tb = read(TOMB_KEY, {}); tb[x.id] = Date.now(); write(TOMB_KEY, tb); persist();
-    if (ctx.view.edit === x.id) ctx.view.edit = null;
-    ctx.rerender();
-    ctx.toastAction(`Deleted ${money(x)}`, 'Undo', () => { const t2 = read(TOMB_KEY, {}); delete t2[x.id]; write(TOMB_KEY, t2); items = [...items, { ...x, updatedAt: Date.now() }]; persist(); ctx.rerender(); });
-    return true;
-  }
+  if (t.closest('[data-xcancel]')) { ctx.rerender(); return true; }   // "Keep" after asking to stop syncing
   if (t.closest('[data-xnewcode]')) { setCode(newCode()); ctx.rerender(); ctx.toast('Spending sync is on. Now link your other device.'); return true; }
   if (t.closest('[data-xjoin]')) {
     const inp = document.querySelector('#x-code');
@@ -194,22 +147,6 @@ export function onClick(t, ctx) {
   if (t.closest('[data-xunlinkyes]')) { clearCode(); ctx.rerender(); ctx.toast('Spending sync stopped on this device'); return true; }
   if (t.closest('[data-xcsv]')) { downloadCSV(); ctx.toast('Spending saved as a CSV file'); return true; }
   return false;
-}
-
-export function onChange(t, ctx) {
-  if (t.id === 'x-budget') {
-    const b = t.value.trim() ? parseNum(t.value) : 0;
-    if (isFinite(b) && b >= 0 && b < 1e7) { budget = Math.round(b); rateAt = Date.now(); persist(); ctx.toast(budget ? `Trip budget set to ${rm(budget)}` : 'Trip budget removed'); }
-    else ctx.toast('That budget doesn’t look right');
-    keepForm(ctx.rerender);
-    return true;
-  }
-  if (t.id !== 'x-rate') return false;
-  const r = parseNum(t.value);
-  if (isFinite(r) && r > 0.01 && r < 1000) { rate = Math.round(r * 1000) / 1000; rateAt = Date.now(); persist(); ctx.toast(`Baht now converts at ${num(rate, 2)} per RM`); }
-  else ctx.toast('That rate doesn’t look right');
-  keepForm(ctx.rerender);
-  return true;
 }
 
 export function downloadCSV() {
@@ -328,15 +265,6 @@ export function startSync(h) {
 }
 
 // Re-render without losing what is being typed in the add form.
-export function keepForm(rerender) {
-  const ids = ['x-amount', 'x-cur', 'x-what', 'x-cat', 'x-date', 'x-code'], boxes = ['x-shared', 'x-plan'];
-  const vals = ids.map(id => document.getElementById(id)?.value), on = boxes.map(id => document.getElementById(id)?.checked), focus = document.activeElement?.id;
-  rerender();
-  ids.forEach((id, i) => { const el = document.getElementById(id); if (el && vals[i] != null) el.value = vals[i]; });
-  boxes.forEach((id, i) => { const el = document.getElementById(id); if (el && on[i] != null) el.checked = on[i]; });
-  if (ids.includes(focus)) document.getElementById(focus)?.focus();
-}
-
 // A private "pre-fill" link:  …/#addspend=<base64url JSON {budget?, items:[…]}>.
 // Lets entries be handed to a device without ever putting amounts in this public code.
 // Entries carry fixed ids, so opening the same link twice does not duplicate them.
