@@ -1432,3 +1432,6 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 .recapbtn svg{width:19px;height:19px}
 
 .recap .ryest{justify-self:start;min-height:42px}
+
+/* Usage log block on the Trip tab (js/usage.js, 11 Dec 2026). */
+.trip .usage{display:grid;gap:10px}

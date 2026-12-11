@@ -2,28 +2,29 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612111834';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612111834';
-import * as sync from './sync.js?v=202612111834';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612111834';
-import * as spend from './expenses.js?v=202612111834';
-import * as ess from './essentials.js?v=202612111834';
-import * as bills from './bills.js?v=202612111834';
-import * as tt from './timetable.js?v=202612111834';
-import * as money from './money.js?v=202612111834';
-import * as photos from './photos.js?v=202612111834';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612111834';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612111834';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612111834';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612111834';
-import * as tidy from './maptidy.js?v=202612111834';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612111834';
-import * as tr from './transit.js?v=202612111834';
-import * as off from './offline.js?v=202612111834';
-import { offlineHTML, saveOffline } from './offline.js?v=202612111834';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612111834';
-import * as fx from './motion.js?v=202612111834';
-import * as reorder from './reorder.js?v=202612111834';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612111849';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612111849';
+import * as sync from './sync.js?v=202612111849';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612111849';
+import * as spend from './expenses.js?v=202612111849';
+import * as ess from './essentials.js?v=202612111849';
+import * as bills from './bills.js?v=202612111849';
+import * as tt from './timetable.js?v=202612111849';
+import * as money from './money.js?v=202612111849';
+import * as photos from './photos.js?v=202612111849';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612111849';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612111849';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612111849';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612111849';
+import * as tidy from './maptidy.js?v=202612111849';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612111849';
+import * as tr from './transit.js?v=202612111849';
+import * as off from './offline.js?v=202612111849';
+import { offlineHTML, saveOffline } from './offline.js?v=202612111849';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612111849';
+import * as fx from './motion.js?v=202612111849';
+import * as reorder from './reorder.js?v=202612111849';
+import * as usage from './usage.js?v=202612111849';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -53,6 +54,7 @@ let localChangeAt = 0;   // when this device last changed its pins (for the phon
 // View-only mode: opened from a share link (#view=CODE). Pins come from the trip, nothing is saved.
 const VIEW_CODE = (location.hash.match(/^#view=([A-Za-z0-9-]{16,40})$/) || [])[1]?.replace(/-/g, '') || '';
 const viewOnly = !!VIEW_CODE;
+usage.setup({ viewOnly });   // private usage log; does nothing unless turned on under Trip
 // Trip settings: number of days, optional start date and day names. Synced as one extra row.
 const META_KEY = 'cm-trip-map-trip', META_ID = '__trip';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -515,6 +517,7 @@ function renderPanel() {
   else if (hadSheet && (scrollX || scrollY)) scrollTo(0, 0);   // iOS may have shifted the page to show the keyboard's field
   if (rendering) return;
   shownScreen = screenNow();
+  usage.screen(shownScreen.key);
   if (move) { $('#pbody').scrollTop = move.back ? scrollMemory[shownScreen.key] || 0 : 0; slidePanel(move, old, skyMoves && shownScreen.sky); }
   fx.play($('#pbody'), flip);
   fx.drawLines($('#panel'), lastLines, !from || !!move, !!move?.dir);
@@ -1073,6 +1076,7 @@ function renderTrip(head, body) {
     <h3 class="ehead">Backup</h3>
     <div class="trows">${row('export', ICO.out, 'Back up places', 'Save a file of all your places')}
       ${row('import', ICO.inn, 'Restore from a file')}</div>
+    ${usage.html()}
   </div>`;
 }
 const liteSetting = () => { try { const l = localStorage.getItem('cm-trip-map-lite'); return l === 'on' || l === 'off' ? l : 'auto'; } catch { return 'auto'; } };
@@ -1963,6 +1967,7 @@ function placeSheet(ms = 420) {
 function setSheet(state, ms) {
   if (!isMobile()) return;
   panelEl.dataset.sheet = state;
+  usage.sheet(state);
   placeSheet(ms);
   if (state !== 'peek') return;
   panelEl.querySelector('.pbody').scrollTop = 0;
@@ -2066,7 +2071,7 @@ function keepVisible(ll) {
   });
   panelEl.dataset.sheet = 'peek'; placeSheet(0);
 })();
-map.on('dragstart', () => { if (isMobile() && panelEl.dataset.sheet === 'full') setSheet('half'); });
+map.on('dragstart', () => { usage.mapMoved(); if (isMobile() && panelEl.dataset.sheet === 'full') setSheet('half'); });
 
 // The add/edit and time sheets (.qsheet-wrap) sit at the bottom of the panel. On an iPhone the keyboard
 // covers the bottom of the page without making it shorter, so the form ended up behind the keyboard and,
@@ -2532,6 +2537,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (lts) { try { if (lts.dataset.liteSet === 'auto') localStorage.removeItem('cm-trip-map-lite'); else localStorage.setItem('cm-trip-map-lite', lts.dataset.liteSet); } catch {} toast('Reloading…'); setTimeout(() => location.reload(), 250); return; }
   const ths = t.closest('[data-theme-set]');
   if (ths) { setTheme(ths.dataset.themeSet, ths); return; }
+  if (usage.onClick(t, { toast, toastAction, rerender: renderPanel })) return;
   const trp = t.closest('[data-trip]');
   if (trp) {
     const act = trp.dataset.trip;
