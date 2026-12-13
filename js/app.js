@@ -2,30 +2,30 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612132342';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612132342';
-import * as sync from './sync.js?v=202612132342';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612132342';
-import * as spend from './expenses.js?v=202612132342';
-import * as ess from './essentials.js?v=202612132342';
-import * as bills from './bills.js?v=202612132342';
-import * as tt from './timetable.js?v=202612132342';
-import * as money from './money.js?v=202612132342';
-import * as photos from './photos.js?v=202612132342';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612132342';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612132342';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612132342';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612132342';
-import * as tidy from './maptidy.js?v=202612132342';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612132342';
-import * as tr from './transit.js?v=202612132342';
-import * as off from './offline.js?v=202612132342';
-import { offlineHTML, saveOffline } from './offline.js?v=202612132342';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612132342';
-import * as fx from './motion.js?v=202612132342';
-import * as reorder from './reorder.js?v=202612132342';
-import * as usage from './usage.js?v=202612132342';
-import * as passport from './passport.js?v=202612132342';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612132355';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612132355';
+import * as sync from './sync.js?v=202612132355';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612132355';
+import * as spend from './expenses.js?v=202612132355';
+import * as ess from './essentials.js?v=202612132355';
+import * as bills from './bills.js?v=202612132355';
+import * as tt from './timetable.js?v=202612132355';
+import * as money from './money.js?v=202612132355';
+import * as photos from './photos.js?v=202612132355';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612132355';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612132355';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612132355';
+import { PLACE_ID, parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612132355';
+import * as tidy from './maptidy.js?v=202612132355';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612132355';
+import * as tr from './transit.js?v=202612132355';
+import * as off from './offline.js?v=202612132355';
+import { offlineHTML, saveOffline } from './offline.js?v=202612132355';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612132355';
+import * as fx from './motion.js?v=202612132355';
+import * as reorder from './reorder.js?v=202612132355';
+import * as usage from './usage.js?v=202612132355';
+import * as passport from './passport.js?v=202612132355';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -75,7 +75,9 @@ function saveTrip(patch) {
 }
 if (viewOnly) document.documentElement.classList.add('viewonly');
 tt.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
-passport.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
+passport.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id),
+  calm: () => matchMedia('(prefers-reduced-motion: reduce)').matches, lite: () => LITE, lanterns: () => releaseLanterns(),
+  pressed: real => { if (real) passport.stamp(finMe()); if (view.kind === 'passport') { renderPanel(); $('#pbody').scrollTop = 0; } } });
 photos.init({ wanted: () => roots().map(p => ({ id: p.id, at: p.photoAt })), onChange: () => { renderPanel(); } });
 const syncPhotos = () => { if (!viewOnly) photos.syncNow(roots().map(p => ({ id: p.id, at: p.photoAt }))); };
 const PLAN_MODES = ['today', 'days'];
@@ -146,6 +148,7 @@ function cleanPlace(p) {
     photoAt: Number.isSafeInteger(+p.photoAt) && +p.photoAt > 0 ? +p.photoAt : 0,   // when its photo last changed (js/photos.js)
     time: HHMM.test(p.time) ? p.time : '', end: HHMM.test(p.time) && HHMM.test(p.end) ? p.end : '',   // planned time on its day (Timetable)
     dnote: typeof p.dnote === 'string' ? p.dnote.trim().slice(0, 200) : '',   // a note for this day only (places on several days)
+    gid: PLACE_ID.test(p.gid) ? p.gid : '',   // Google's place ID, from a pasted link: the Google Maps buttons open the real place (js/links.js)
     keep: p.keep === true ? true : p.keep === false ? false : null,   // always on the map, whatever day is shown (null = automatic: stays)
     copyOf: typeof p.copyOf === 'string' && p.copyOf && p.copyOf !== p.id ? p.copyOf : null,   // another visit of that place (see SHARED)
   };
@@ -154,7 +157,7 @@ function cleanPlace(p) {
    A visit keeps its own day, order, time and visited tick; everything in SHARED is kept the same across the
    family (savePlace), and its photo is the first pin's. Visits stay out of the Places lists, search and the
    all-days map (one pin per spot); a day's lists, route, Today and Timetable treat them as ordinary stops. */
-const SHARED = ['name', 'cat', 'note', 'fav', 'exact', 'lat', 'lng', 'tags', 'icon', 'hours', 'price', 'sorted', 'photoAt', 'ideaId', 'keep'];
+const SHARED = ['name', 'cat', 'note', 'fav', 'exact', 'lat', 'lng', 'tags', 'icon', 'hours', 'price', 'sorted', 'photoAt', 'ideaId', 'keep', 'gid'];
 const rootId = p => p.copyOf || p.id;
 // Key places (where you stay, the airport…) stay on the map whichever day is shown. Stays and airports are on unless switched off.
 const isKept = p => p.keep ?? (p.cat === 'stay' || p.cat === 'airport' || ess.stays().some(st => st.pin === rootId(p)));
@@ -429,8 +432,8 @@ function renderMap() {
     const m = L.marker([draft.lat, draft.lng], { icon: pinIcon(draft, places.some(p => p.id === draft.id) ? '' : ' temp'), draggable: true, zIndexOffset: 1000, title: 'Drag to move' })
       .addTo(pinLayer);
     m.on('dragend', () => {
-      const ll = m.getLatLng(); draft.lat = ll.lat; draft.lng = ll.lng; draft.exact = false;
-      updateLocUI('Moved by hand. For a precise spot, paste coordinates from Google Maps.', false);
+      const ll = m.getLatLng(); draft.lat = ll.lat; draft.lng = ll.lng; draft.exact = !!draft.gid;   // from a Google link: you've now put it in place
+      updateLocUI(draft.gid ? 'You put the pin here by hand. Save to keep it.' : 'Moved by hand. For a precise spot, paste coordinates from Google Maps.', draft.exact);
     });
   }
   if (view.kind === 'import') {
@@ -482,10 +485,14 @@ function distTxt(p) {
   const s = stayOf(); if (!s || s.id === p.id || p.cat === 'stay') return '';
   const d = km(s, p); return d < 1 ? `${Math.round(d * 1000 / 50) * 50} m` : `${d.toFixed(1)} km`;
 }
-function gmapsLink(p) { return `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`; }
+// With Google's place ID these open the place itself; the words before it are only what Google falls back on.
+const gSpot = p => (p.gid && !p.exact ? encodeURIComponent(p.name || llOf(p)) : llOf(p));
+function gmapsLink(p) { return `https://www.google.com/maps/search/?api=1&query=${gSpot(p)}${p.gid ? `&query_place_id=${p.gid}` : ''}`; }
 // Hand-off to real navigation apps. On phones these open the installed app.
 const llOf = p => `${(+p.lat).toFixed(6)},${(+p.lng).toFixed(6)}`;
-function gmapsDirLink(p) { return `https://www.google.com/maps/dir/?api=1&destination=${llOf(p)}`; }
+function gmapsDirLink(p) { return `https://www.google.com/maps/dir/?api=1&destination=${gSpot(p)}${p.gid ? `&destination_place_id=${p.gid}` : ''}`; }
+const ROUGH_ZOOM = 12;   // wide enough that the real spot is usually in view
+const isRough = p => !!p.gid && !p.exact;   // only the area is known, see roughLoc in js/links.js
 function wazeLink(p) { return `https://waze.com/ul?ll=${llOf(p)}&navigate=yes`; }
 function goButtons(p) {
   return `<div class="gorow">
@@ -730,6 +737,7 @@ function renderPanelInner() {
       ${st || where || p.day ? `<p class="metaline">${st ? `<span class="openst ${st.open === true ? 'is-open' : st.open === false ? 'is-closed' : ''}"><b></b>${esc(st.text)}</span>` : ''}${where ? `<span>${where}</span>` : ''}${p.day ? `<span class="dpill" style="--dc:${dayColor(p.day)};--dt:${dayInk(p.day)}">Day ${p.day}${p.time ? ` · ${p.time}${p.end ? '–' + p.end : ''}` : ''}</span>` : ''}${family(rootId(p)).filter(x => x !== p && x.day).sort((a, b) => a.day - b.day).map(x => `<button type="button" class="dpill other" data-open="${esc(x.id)}" style="--dc:${dayColor(x.day)};--dt:${dayInk(x.day)}" aria-label="Open the Day ${x.day} visit">also Day ${x.day}${x.time ? ` · ${x.time}` : ''}</button>`).join('')}${p.visited ? '<span class="vt">✓ visited</span>' : ''}</p>` : ''}
       ${p.dnote ? `<p class="dnoteline"><b>Day ${p.day}:</b> ${esc(p.dnote)}</p>` : ''}
       ${goButtons(p)}
+      ${isRough(p) ? `<p class="fine">The pin only shows the area, so go with Google Maps: it opens the real place.${viewOnly ? '' : ` <button type="button" class="linkbtn sm" data-edit="${esc(p.id)}">Put the pin in place</button>`}</p>` : ''}
       ${viewOnly ? '' : ess.cardHTML(places.find(x => x.id === rootId(p)) || p) || (p.cat === 'stay' ? `<p class="fine"><button type="button" class="linkbtn sm" data-setstay="${esc(rootId(p))}">This is where we stay</button> · shows its address for a driver, check-in and check-out here</p>` : '')}
       <div class="planrow">
         <button type="button" class="btn ${p.visited ? 'done' : ''}" data-visit="${esc(p.id)}" aria-pressed="${p.visited}">${p.visited ? '✓ Been here' : 'Mark as visited'}</button>
@@ -773,6 +781,7 @@ function renderPanelInner() {
   body.innerHTML = `<form class="form" id="form" autocomplete="off">
     <div class="nameline"><div><label class="l" for="f-name">Name</label><input type="text" id="f-name" value="${esc(p.name)}" placeholder="e.g. Hostel near Tha Phae Gate" maxlength="80" required></div>
       <label class="favheart" for="f-fav" title="Must-go"><input type="checkbox" id="f-fav" ${p.fav ? 'checked' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 3.9 12.6A5 5 0 0 1 12 6.4a5 5 0 0 1 8.1 6.2z"/></svg><small>Must-go</small></label></div>
+    ${isRough(p) ? `<div class="exactbox" id="roughBox"><p class="hint" id="roughHint">This link has no exact spot, so the pin only shows the area. It can be several km off. <b>Drag the pin into place</b>, or paste the coordinates under Exact location below. You can also save it as it is: the Google Maps button opens the real place.</p><a href="${gmapsLink(p)}" target="_blank" rel="noopener">See where it is in Google Maps ↗</a></div>` : ''}
     <div class="photobox" id="photoBox">${photoBoxHTML(p)}</div>
     <div><span class="l">Type</span>
       <div class="cats">${CAT_KEYS.map(c => `<input type="radio" name="cat" id="f-cat-${c}" value="${c}" ${p.cat === c ? 'checked' : ''}><label for="f-cat-${c}">${dotHTML(c)}${CATS[c].short || CATS[c].label}</label>`).join('')}</div></div>
@@ -853,7 +862,7 @@ function renderPanelInner() {
     bounceId = isNew ? saved.id : null;
     openDetail(saved.id, false);
   });
-  if (isNew) setTimeout(() => nm.focus({ preventScroll: true }), 30);
+  if (isNew && !isRough(p)) setTimeout(() => nm.focus({ preventScroll: true }), 30);
 }
 
 
@@ -1541,7 +1550,7 @@ function finCtx() {
 }
 function openPassport() {
   if (guardEdit(openPassport)) return;
-  draft = null; setMode('browse'); view = { kind: 'passport' }; navMap(); renderPanel(); setSheet('full'); $('#pbody').scrollTop = 0;
+  passport.replay(false); draft = null; setMode('browse'); view = { kind: 'passport' }; navMap(); renderPanel(); setSheet('full'); $('#pbody').scrollTop = 0;
 }
 // How far you went: each day from where you stayed, round the stops you ticked off and back; by road where the router answers within a few seconds, else a straight-line guess.
 async function tripKm(days) {
@@ -1579,15 +1588,15 @@ function onFinClick(t) {
   }
   const b = t.closest('[data-fin]'); if (!b) return false;
   const act = b.dataset.fin;
+  if (act !== 'picture') passport.wake();   // sound needs a tap to be allowed
   if (act === 'open') openPassport();
   else if (act === 'check') { passport.toggleLoose(); const y = $('#pbody').scrollTop; renderPanel(); $('#pbody').scrollTop = y; }
   else if (act === 'money') openMoney();
   else if (act === 'go') finishTrip(b);
   else if (act === 'stamp') {
-    b.disabled = true;
-    passport.press($('.pspot'), calmMotion(), () => { passport.stamp(finMe()); if (view.kind === 'passport') { renderPanel(); $('#pbody').scrollTop = 0; } });
-    if (!calmMotion()) setTimeout(releaseLanterns, 420);
+    passport.pressNow();
   }
+  else if (act === 'again') { passport.replay(true); renderPanel(); $('#pbody').scrollTop = 0; }
   else if (act === 'picture') passport.savePicture(finCtx(), isMobile(), toast);
   else if (act === 'reopen') {
     const undo = passport.reopen(); if (!undo) return true;
@@ -2006,13 +2015,14 @@ function updateLocUI(msg, ok, bad = false) {
   hint.textContent = msg; box.classList.toggle('ok', ok); box.classList.toggle('bad', bad);
   $('#f-coords').textContent = `${draft.lat.toFixed(5)}, ${draft.lng.toFixed(5)}`;
   $('#f-gmaps').href = gmapsLink(draft);
+  const rb = $('#roughBox'); if (rb && !bad) { $('#roughHint').textContent = msg; rb.classList.toggle('ok', ok); }
 }
 async function applyLoc() {
   const inp = $('#f-loc'); if (!inp || !draft) return;
   const v = inp.value.trim(); if (!v) { inp.focus(); return; }
   let loc = parseLoc(v);
-  if (!loc && isShortLink(urlIn(v) || v)) {
-    if (!linkHelperReady) { updateLocUI(SHORT_HELP, false, true); return; }
+  if (!loc && (isShortLink(urlIn(v) || v) || looksLikeLink(v))) {
+    if (!linkHelperReady && isShortLink(v)) { updateLocUI(SHORT_HELP, false, true); return; }
     const id = draft.id;
     updateLocUI('Opening the Google Maps link…', false);
     try { loc = (await resolvePasted(v)).loc; }
@@ -2022,11 +2032,18 @@ async function applyLoc() {
   }
   if (!loc) { updateLocUI('Couldn’t read a location from that. Paste numbers like 18.7877, 98.9934, a Google Maps link, or a Share link.', false, true); return; }
   if (!loc.name) loc.name = textBeforeUrl(v);
+  const near = km(draft, loc) < 15;   // a rough area can be 5 km off or more
+  if (loc.rough && near && places.some(p => p.id === draft.id)) {   // the pin you already have beats a rough area: only take Google's place
+    draft.gid = loc.gid; inp.value = '';
+    updateLocUI('That link has no exact spot, so the pin stays here. The Google Maps button now opens the real place.', draft.exact); return;
+  }
+  // Bare coordinates close by are the same place pinned better; further away they mean somewhere else.
+  draft.gid = loc.gid || (near ? draft.gid : '') || '';
   draft.lat = loc.lat; draft.lng = loc.lng; draft.exact = loc.exact;
   if (!$('#f-name').value.trim() && loc.name) { $('#f-name').value = loc.name; draft.name = loc.name; }
   inp.value = '';
-  updateLocUI(loc.exact ? 'Got it. Pinned at the exact spot. Save to keep it.' : 'Moved to that link’s map view centre, which may be slightly off. Coordinates are more precise.', loc.exact);
-  bounceId = draft.id; renderMap(); flyVis([draft.lat, draft.lng], Math.max(map.getZoom(), 16), { duration: .6 });
+  updateLocUI(loc.rough ? 'That link has no exact spot, so the pin only shows the area. Drag it into place.' : loc.exact ? 'Got it. Pinned at the exact spot. Save to keep it.' : 'Moved to that link’s map view centre, which may be slightly off. Coordinates are more precise.', loc.exact);
+  bounceId = draft.id; renderMap(); flyVis([draft.lat, draft.lng], loc.rough ? ROUGH_ZOOM : Math.max(map.getZoom(), 16), { duration: .6 });
 }
 
 
@@ -2249,7 +2266,7 @@ function showPhoto(p) {
   el.addEventListener('click', close); addEventListener('keydown', onKey);
   document.body.appendChild(el); el.querySelector('button').focus();
 }
-function openEditor(p) { draft = { ...p, tags: [...(p.tags || [])] }; view = { kind: 'edit' }; setMode('browse'); renderMap(); renderPanel(); setSheet('full'); editSnap = editSig(); }
+function openEditor(p) { draft = { ...p, tags: [...(p.tags || [])] }; view = { kind: 'edit' }; setMode('browse'); renderMap(); renderPanel(); setSheet(isRough(p) ? 'half' : 'full'); editSnap = editSig(); }   // half: the pin still needs putting in place, so keep it in sight
 // Leaving the edit form with unsaved changes asks first (the user's choice): Keep editing / Discard.
 // Cancel inside the form and Save don't ask. editSnap is the form as it opened; null = nothing to protect.
 let editSnap = null;
@@ -2428,7 +2445,10 @@ function renderSearch() {
   if (direct || isShortLink(q) || looksLikeLink(q)) {
     const pinDot = `<span class="dot" style="background:var(--c-eat)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:70%;height:70%"><path d="M12 21s-6-6.2-6-11a6 6 0 0 1 12 0c0 4.8-6 11-6 11z" fill="var(--accent-dk)"/><circle cx="12" cy="10" r="2.3" fill="var(--card)"/></svg></span>`;
     const exactOpt = loc => {
+      const have = loc.gid && roots().find(p => p.gid === loc.gid);
+      if (have) { opts.push({ type: 'mine', id: have.id }); html += '<h4>Already on your map</h4>' + optHTML(opts.length - 1, dotHTML(have.cat), esc(have.name), 'Open it'); }
       opts.push({ type: 'exact', loc });
+      if (loc.rough) { html += '<h4>From your link</h4>' + optHTML(opts.length - 1, pinDot, loc.name ? `Add ${esc(loc.name)}` : 'Add this place', 'Right area only, you place the pin'); return; }
       html += '<h4>From your link</h4>' + optHTML(opts.length - 1, pinDot,
         `Drop a pin here${loc.name ? `: ${esc(loc.name)}` : ''}`, `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}${loc.exact ? '' : ' · map view centre, may be slightly off'}`);
     };
@@ -2449,14 +2469,16 @@ function renderSearch() {
           html += '<h4>Google Maps list</h4>' + optHTML(opts.length - 1, `<span class="dot" style="background:var(--c-see)">${artSVG('see')}</span>`,
             `Import “${esc(L.name)}”`, n ? `${n} ${n === 1 ? 'place' : 'places'} · pick which to add` : 'This list is empty');
         }
-        else if (linkJob.loc) exactOpt(linkJob.loc);
+        else if (linkJob.loc) { exactOpt(linkJob.loc); if (linkJob.loc.rough && linkJob.name) nameOpt(linkJob.name); }
         else {
           html += `<div class="snote">That link opened, but Google didn’t include the exact location in it.${linkJob.name ? '' : ' Long-press the place in Google Maps and copy the numbers instead.'}</div>`;
           if (linkJob.name) nameOpt(linkJob.name);
         }
       }
     } else {
+      if (linkJob.key !== q.trim()) startLinkJob(q);   // no network: reads what's in the link itself
       const name = textBeforeUrl(q) || linkName(urlIn(q));
+      if (linkJob.loc) exactOpt(linkJob.loc); else if (linkJob.state !== 'loading')
       html += `<div class="snote">That link doesn’t include a location. Long-press the place in Google Maps and copy the numbers like 18.7877, 98.9934, or use Share → Copy link.</div>`;
       if (name) nameOpt(name);
     }
@@ -2533,12 +2555,12 @@ function choose(i) {
   }
   if (o.type === 'exact') {
     const n = o.loc.name || '';
-    const cat = /hotel|hostel|resort|residence|guest ?house|villa|inn|apartment|airbnb|condo|homestay/i.test(n) ? 'stay' : 'see';
+    const g = guessCat(n), cat = /hotel|hostel|resort|residence|guest ?house|villa|inn|apartment|airbnb|condo|homestay/i.test(n) ? 'stay' : o.loc.rough && g !== 'other' ? g : 'see';
     qEl.value = ''; qClear.hidden = true;
     const id = newId();
-    openEditor({ id, name: n, cat, note: '', fav: false, exact: o.loc.exact, lat: o.loc.lat, lng: o.loc.lng });
+    openEditor({ id, name: n, cat, note: '', fav: false, exact: o.loc.exact, lat: o.loc.lat, lng: o.loc.lng, gid: o.loc.gid || '' });
     bounceId = id; renderMap();
-    flyVis([o.loc.lat, o.loc.lng], Math.max(map.getZoom(), 16), { duration: .7 });
+    flyVis([o.loc.lat, o.loc.lng], o.loc.rough ? ROUGH_ZOOM : Math.max(map.getZoom(), 16), { duration: .7 });
     return;
   }
   openPreview(o.item, true);
@@ -2748,7 +2770,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   const at = t.closest('[data-addtag]');
   if (at && draft) { addTag(at.dataset.addtag); renderTagEditor(); return; }
   const ed = t.closest('[data-edit]');
-  if (ed) { const p = places.find(x => x.id === ed.dataset.edit); if (p) openEditor({ ...p }); return; }
+  if (ed) { const p = places.find(x => x.id === ed.dataset.edit); if (p) { openEditor({ ...p }); if (isRough(p)) flyVis([p.lat, p.lng], ROUGH_ZOOM, { duration: .6 }); } return; }
   const o = t.closest('[data-open]');
   if (o) { openDetail(o.dataset.open, true); return; }
   if (t.closest('[data-back]')) { if (!t.closest('.form') && guardEdit(closeEditor)) return; editSnap = null; closeEditor(); return; }
@@ -2806,8 +2828,8 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
   // Pins gained time/end (29 Nov 2026). A device that ran an older version kept copies without them, which look
   // up to date. Forgetting what the server has makes the next sync take the server's copy on equal timestamps
   // (syncRows treats a row it hasn't seen as the server's); local edits that are newer still go up.
-  // 3 = photoAt (29 Nov 2026). 4 = copyOf, a place on more than one day. 5 = dnote, a note per day (both 29 Nov 2026).
-  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 7) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '7'); } } catch {}
+  // 3 = photoAt (29 Nov 2026). 4 = copyOf, a place on more than one day. 5 = dnote, a note per day (both 29 Nov 2026). 8 = gid, Google's place ID (13 Dec 2026).
+  try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 8) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '8'); } } catch {}
   await seedOnFirstVisit();
   { const ti = todayInfo(); if ((ti.state === 'on' && stopsOf(ti.day).length) || finWaiting()) applyListMode('today'); }
   renderMap(); renderPanel();

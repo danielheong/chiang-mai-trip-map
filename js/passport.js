@@ -6,7 +6,7 @@
 //   js/bills.js), so a person's other devices know, and the other phone can say "Sam has stamped theirs".
 //   A stamp belongs to one finish (`for` = its time): reopening and finishing again means a new stamp.
 // - The chop, and the picture to send, are painted on a canvas once. No live SVG filters (slow on iPhone).
-import { esc } from './util.js?v=202612132342';
+import { esc } from './util.js?v=202612132355';
 
 const KEY = 'cm-trip-map-passport';   // { rows: [fin, stamps…], mine: { for, at, i } }
 const FIN = '__fin', STAMP = ['__f0', '__f1'];
@@ -16,8 +16,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const posInt = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
 
-let rowsNow = [], mine = null, hooks = { changed() {}, markDeleted() {}, forgetDeleted() {} };
-export function init(h) { hooks = h; }
+let rowsNow = [], mine = null, hooks = { changed() {}, markDeleted() {}, forgetDeleted() {}, pressed() {}, lanterns() {}, calm: () => false, lite: () => false };
+export function init(h) { hooks = { ...hooks, ...h }; }
 export const isRow = r => r?.id === FIN || STAMP.includes(r?.id);
 
 function clean(r) {
@@ -182,8 +182,8 @@ function tripMap(f, color) {
   const river = []; for (let i = 0; i < RIVER.length - 1; i++) for (let t = 0; t < 1; t += .25) river.push(geo([RIVER[i][0] + (RIVER[i + 1][0] - RIVER[i][0]) * t, RIVER[i][1] + (RIVER[i + 1][1] - RIVER[i][1]) * t]));
   const moat = MOAT.map(geo), byDay = f.list.map(d => ({ c: color(d.d), p: all.filter(s => s.day === d.d).map(s => at(s.p)) }));
   const svg = `<rect x="-6" y="-6" width="${MW + 12}" height="${MH + 12}" fill="#E8DDB2"/>${hills}<path d="${path(river)}" fill="none" stroke="#6DB7D3" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path d="${path(moat)}z" fill="#E9C9A2" stroke="#6DB7D3" stroke-width="4" stroke-linejoin="round"/>`
-    + byDay.filter(d => d.p.length > 1).map(d => `<path d="${path(d.p)}" fill="none" stroke="${d.c}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 5.5"/>`).join('')
-    + byDay.map(d => d.p.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.3" fill="${d.c}" stroke="#FFFCF3" stroke-width="1.5"/>`).join('')).join('');
+    + byDay.filter(d => d.p.length > 1).map(d => `<path class="mr" d="${path(d.p)}" fill="none" stroke="${d.c}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 5.5"/>`).join('')
+    + byDay.map(d => d.p.map(([x, y]) => `<circle class="ms" cx="${x}" cy="${y}" r="4.3" fill="${d.c}" stroke="#FFFCF3" stroke-width="1.5"/>`).join('')).join('');
   const labels = [{ t: 'Old City', x: (moat[2][0] + moat[3][0]) / 2, y: Math.max(moat[2][1], moat[3][1]) + 15, a: 'middle' }];
   const far = all.reduce((m, s) => (s.p[2] > m.p[2] ? s : m));
   if (far.p[2] > 8) { const [x, y] = at(far.p), a = x < 90 ? 'start' : x > MW - 90 ? 'end' : 'middle', n = far.n.length > 24 ? far.n.slice(0, 22).trim() + '…' : far.n; labels.push({ t: n, x: a === 'start' ? Math.max(8, x - 10) : a === 'end' ? Math.min(MW - 8, x + 10) : x, y: y > MH - 26 ? y - 10 : y + 18, a }); }
@@ -217,11 +217,14 @@ export function render(head, el, c) {
   head.innerHTML = `<button type="button" class="back" data-back>‹ My places</button>`;
   if (!f) { el.innerHTML = cardHTML({ ...c, full: true }); return; }   // what's still loose, then the button
   const who = c.names ? `${esc(c.names[0])} and ${esc(c.names[1])}, ` : '';
-  if (!stamped(c.me)) {
-    const by = whoDid(f, c);
-    el.innerHTML = `<div class="ppage pstamp"><h2>Your page is ready</h2><p>${by ? `${esc(by)} finished the trip. ` : ''}${who}${dates(f)}.</p>
-      <div class="pspot"><svg viewBox="0 0 260 300" aria-hidden="true"><path d="${LANTERN}"/></svg>${chopImg(f, c.names)}</div>
+  if (again || !stamped(c.me)) {
+    if (busy && el.querySelector('.pstamp')) return;   // a sync arriving mid-press must not redraw the stamp under the finger
+    const by = again ? '' : whoDid(f, c);
+    el.innerHTML = `<div class="ppage pstamp"><h2>${again ? 'Once more' : 'Your page is ready'}</h2><p>${by ? `${esc(by)} finished the trip. ` : ''}${who}${dates(f)}.</p>
+      <div class="pspot"><svg class="pline" viewBox="0 0 260 300" aria-hidden="true"><path d="${LANTERN}"/></svg>${chopImg(f, c.names)}${STAMPER}</div>
+      <p class="fine phint">Press the stamp down, or use the button.</p>
       <button type="button" class="btn primary" data-fin="stamp">Stamp it</button></div>`;
+    ready(el.querySelector('.pspot'), `${f.at}${again}`);
     return;
   }
   const m = tripMap(f, c.color), other = c.names && c.me != null ? 1 - c.me : null;
@@ -234,18 +237,196 @@ export function render(head, el, c) {
     ${c.together || c.own ? `<dl class="pmoney">${c.together ? `<dt>Spent together</dt><dd>${c.together}</dd>` : ''}${c.own ? `<dt>Your whole trip<small>Only you can see this</small></dt><dd>${c.own}</dd>` : ''}</dl>` : ''}
     <button type="button" class="btn primary" data-fin="picture">Save as picture</button>
     ${c.together || c.own ? '<p class="fine">The picture leaves out the spending.</p>' : ''}
-    <button type="button" class="linkbtn preopen" data-fin="reopen">Reopen the trip</button></div>`;
+    <div class="pmore"><button type="button" class="linkbtn" data-fin="again">Stamp it again</button><button type="button" class="linkbtn" data-fin="reopen">Reopen the trip</button></div></div>`;
   (window.requestIdleCallback || (fn => setTimeout(fn, 600)))(() => picture(c));   // ready before it's asked for: iPhone only shares right after a tap
 }
 export const toggleLoose = () => { showLoose = !showLoose; };
-// The chop lands: called once, right after the page was drawn with the stamp screen still up.
-export function press(spot, calm, done) {
-  spot.classList.add('down');
-  if (calm) { setTimeout(done, 500); return; }
-  const c = spot.querySelector('.chop');
-  c.animate([{ opacity: 0, transform: 'rotate(-2deg) scale(1.75)' }, { opacity: 1, transform: 'rotate(-7deg) scale(.975)', offset: .55 }, { opacity: 1, transform: 'rotate(-7deg)' }], { duration: 420, easing: 'cubic-bezier(.5,0,.9,.4)' });
-  spot.closest('.ppage').animate([{ transform: 'none' }, { transform: 'translateY(5px) rotate(.25deg)', offset: .25 }, { transform: 'translateY(-2px)', offset: .6 }, { transform: 'none' }], { duration: 300, delay: 220, easing: 'ease-out' });
-  setTimeout(done, 1900);
+/* ---------- pressing the stamp ----------
+   A painted hand stamp hovers over the page, drawn as seen from above and in front: its foot is the chop's outline
+   and height is simply "further up the screen". Put a finger on it and it goes down under that finger, stays down
+   (rocking a little) while held, and peels off when let go; the button does the same by itself. Then the ink dries,
+   a lantern the shape of the chop rises from it, and the page writes itself (unfold).
+   Only transform and opacity move. Light look: just the stamp. Reduced motion: the print simply appears. */
+const STAMPER = (() => {
+  const up = y => `transform="translate(0 ${-y})"`, side = (y0, y1, c) => `<path d="${LANTERN}" ${up(y0)} fill="${c}"/><path d="M19 ${98 - y1}V${98 - y0}H241V${98 - y1}z" fill="${c}"/>`;
+  const ball = 'M130-8c27 0 46 19 46 43 0 20-13 34-25 42-6 4-8 10-7 18 2 15 8 28 22 37H94c14-9 20-22 22-37 1-8-1-14-7-18C97 69 84 55 84 35c0-24 19-43 46-43z';
+  return `<i class="pshade" aria-hidden="true"></i><svg class="pstamper" viewBox="0 0 260 300" aria-hidden="true">
+    ${side(0, 9, '#123F40')}${side(9, 34, '#A9713A')}<path d="M19 89V64M241 89V64" stroke="#5A3D22" stroke-width="3" stroke-linecap="round"/>
+    <path d="${LANTERN}" fill="none" stroke="#2E2A24" stroke-width="3"/><path d="M196 259c16-50 30-104 31-160l14-2c0 54-13 110-29 164-2 7-6 11-12 12z" fill="#3A2412" opacity=".2" ${up(6)}/>
+    <g ${up(34)}><path d="${LANTERN}" fill="#E0B072" stroke="#5A3D22" stroke-width="3"/><path d="${LANTERN_IN}" fill="#EDC48A"/>
+      <path d="M66 58c-16 22-20 60-13 98M84 46c-18 34-19 92-6 150 3 14 5 28 5 44M101 196c-4 20-1 42 1 66M130 190c3 14 2 24 0 34s-1 22 1 38M158 198c6 18 1 40 2 64M180 50c17 36 17 88 6 138-4 18-6 34-6 52M198 66c10 24 12 52 8 80" fill="none" stroke="#C08A4E" stroke-width="2" stroke-linecap="round" opacity=".6"/></g>
+    <ellipse cx="138" cy="141" rx="62" ry="25" fill="#5A3516" opacity=".28"/>
+    <g stroke="#4A1710" stroke-width="3" stroke-linejoin="round"><path d="M76 128v10c0 12 24 21 54 21s54-9 54-21v-10z" fill="#9C2C1C"/><ellipse cx="130" cy="128" rx="54" ry="20" fill="#C9452F"/>
+      <path d="${ball}" fill="#C13B26"/></g>
+    <path d="M78 137c4 10 25 17 52 17s48-7 52-17" fill="none" stroke="#E9B949" stroke-width="4.5" stroke-linecap="round"/><path d="M117 85c8 4 18 4 26 0" fill="none" stroke="#E9B949" stroke-width="6" stroke-linecap="round"/>
+    <path d="M150-1c15 7 23 20 23 36 0 19-12 31-24 39-6 4-8 12-6 21 1 12 6 24 15 33h-22c6-34 2-40 10-52 9-13 18-28 4-77z" fill="#4A1710" opacity=".26"/>
+    <path d="M99 34c0-15 10-26 24-29" fill="none" stroke="#FFE9D2" stroke-width="8" stroke-linecap="round" opacity=".75"/></svg>`;
+})();
+let again = false, busy = false, shown = '', live = null;
+// The trip page offers the stamp once more, just for the fun of it: nothing is saved or sent.
+export const replay = on => { again = !!on && !!fin(); shown = ''; };
+const HOVER = 46, TILT = -7;
+const pose = (h, r = TILT, x = 0, sx = 1, sy = 1) => `translate(${x}px, ${-h}px) rotate(${r}deg) scale(${sx}, ${sy})`;
+const shadePose = h => ({ transform: `translate(${(h * .22).toFixed(1)}px, ${(h * .2).toFixed(1)}px) rotate(${TILT}deg) scale(${(.9 + h * .0042).toFixed(3)})`, opacity: Math.max(0, 1 - h / 105) });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// The stamp waits above the spot, swaying a little.
+function ready(spot, key) {
+  const st = spot.querySelector('.pstamper'), sh = spot.querySelector('.pshade');
+  const me = live = { spot, st, sh, h: HOVER, anims: [], state: 'up' };
+  if (hooks.calm()) { st.remove(); sh.remove(); spot.parentNode.querySelector('.phint').remove(); return; }
+  st.style.transform = pose(HOVER, -3); Object.assign(sh.style, shadePose(HOVER));
+  if (!hooks.lite()) {
+    if (shown !== key) {   // the first time it comes in from above
+      const o = { duration: 620, delay: 180, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'backwards' };
+      st.animate([{ transform: pose(190, 8, 46), opacity: 0 }, { opacity: 1, offset: .35 }, { transform: pose(HOVER, -3), opacity: 1 }], o);
+      sh.animate([{ ...shadePose(190) }, { ...shadePose(HOVER) }], o);
+    }
+    const o = { duration: 1700, delay: 800, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' };
+    me.anims = [st.animate([{ transform: pose(HOVER, -3) }, { transform: pose(HOVER + 9, -4.2) }], o), sh.animate([shadePose(HOVER), shadePose(HOVER + 9)], o)];
+  }
+  shown = key;
+  // Finger on the stamp: the sheet's own drag and the page's scroll stay out of it.
+  ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(t => spot.addEventListener(t, e => { e.stopPropagation(); if (e.cancelable && t !== 'touchend') e.preventDefault(); }, { passive: false }));
+  spot.addEventListener('pointerdown', e => {
+    if (e.button > 0 || busy) return;
+    try { spot.setPointerCapture(e.pointerId); } catch {}
+    const held = new Promise(r => ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => spot.addEventListener(t, r, { once: true })));
+    press(me, held);
+  });
+}
+export const pressNow = () => { if (live && !busy) press(live, null); };
+async function press(me, held) {
+  const { spot, st, sh } = me, page = spot.closest('.ppage'), chopEl = spot.querySelector('.chop'), lite = hooks.lite();
+  busy = true; page.classList.add('going'); page.querySelector('[data-fin=stamp]').disabled = true;
+  try {
+    if (hooks.calm()) { thud(); spot.classList.add('down'); await wait(700); finishPress(chopEl, true); return; }
+    // down: from wherever the sway had got to
+    const from = { transform: getComputedStyle(st).transform, opacity: 1 }, fromS = { transform: getComputedStyle(sh).transform, opacity: getComputedStyle(sh).opacity };
+    [...st.getAnimations(), ...sh.getAnimations()].forEach(a => a.cancel());
+    const lift = held ? 0 : 170, T = lift + 120, frames = (a, hi, lo) => (lift ? [{ ...a, easing: 'ease-out' }, { ...hi, offset: lift / T, easing: 'cubic-bezier(.6,0,1,.7)' }, lo] : [{ ...a, easing: 'cubic-bezier(.5,0,1,.7)' }, lo]);
+    st.animate(frames(from, { transform: pose(HOVER + 26, -1) }, { transform: pose(0) }), { duration: T, fill: 'forwards' });
+    sh.animate(frames(fromS, shadePose(HOVER + 26), shadePose(0)), { duration: T, fill: 'forwards' });
+    await wait(T);
+    // it lands
+    thud(); spot.classList.add('down');
+    st.animate([{ transform: pose(0) }, { transform: pose(-3, TILT, 0, 1.025, .965), offset: .3 }, { transform: pose(-1) }], { duration: 190, easing: 'ease-out', fill: 'forwards' });
+    page.animate([{ transform: 'none' }, { transform: 'translateY(6px) rotate(.35deg)', offset: .22 }, { transform: 'translateY(-2.5px) rotate(-.12deg)', offset: .58 }, { transform: 'none' }], { duration: 340, easing: 'ease-out' });
+    if (!lite) splash(spot);
+    await wait(held ? 230 : 400);
+    if (held) {   // rocked from side to side for as long as it's held
+      const rock = lite ? null : st.animate([{ transform: pose(-1, TILT) }, { transform: pose(-1, TILT - 1.1, -1.5) }, { transform: pose(-1, TILT) }, { transform: pose(-1, TILT + 1.1, 1.5) }, { transform: pose(-1, TILT) }], { duration: 900, iterations: Infinity, easing: 'ease-in-out' });
+      await held; rock?.cancel();
+    }
+    // it peels off: one edge first, the ink holding on for a moment
+    const off = { duration: 640, fill: 'forwards' };
+    st.animate([{ transform: pose(-1), opacity: 1, easing: 'ease-in' }, { transform: pose(5, TILT + 2.2, 1), opacity: 1, offset: .2, easing: 'cubic-bezier(.3,0,.5,1)' }, { transform: pose(95, 5, 24), opacity: 1, offset: .68, easing: 'ease-in' }, { transform: pose(185, 13, 62), opacity: 0 }], off);
+    sh.animate([shadePose(0), { ...shadePose(5), offset: .2 }, { ...shadePose(95), offset: .68 }, { ...shadePose(185), opacity: 0 }], off);
+    if (!lite) wetInk(spot, chopEl);
+    await wait(120); peel();
+    if (lite) { await wait(900); finishPress(chopEl, true); return; }
+    await wait(620); flyLantern(chopEl); hooks.lanterns();
+    await wait(1050); finishPress(chopEl, false);
+  } finally { busy = false; }
+}
+function finishPress(chopEl, quiet) {
+  const from = chopEl.isConnected ? chopEl.getBoundingClientRect() : null, real = !again;
+  busy = again = false; live = null;
+  hooks.pressed(real);
+  const page = document.querySelector('#pbody .pkeep');
+  if (page && from && !quiet) unfold(page, from);
+}
+// A soft ring on the paper and a few specks of ink thrown out round the edge.
+function splash(spot) {
+  const box = document.createElement('div'); box.className = 'psplash'; box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<svg viewBox="0 0 260 300"><path d="${LANTERN}"/></svg>` + '<i></i>'.repeat(12);
+  spot.prepend(box);
+  box.firstChild.animate([{ transform: 'rotate(-7deg) scale(.98)', opacity: .55 }, { transform: 'rotate(-7deg) scale(1.2)', opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' });
+  const w = spot.clientWidth / 2, h = w * 1.15;
+  box.querySelectorAll('i').forEach((el, i) => {
+    const a = (i + Math.random() * .7) / 12 * Math.PI * 2, d = 16 + Math.random() * 24, s = .5 + Math.random() * .9, x = Math.cos(a), y = Math.sin(a);
+    el.animate([{ transform: `translate(${x * w * .86}px, ${y * h * .86}px) scale(${s})`, opacity: 1 }, { transform: `translate(${x * (w * .92 + d)}px, ${y * (h * .92 + d)}px) scale(${s})`, opacity: .85, offset: .3, easing: 'linear' }, { transform: `translate(${x * (w * .92 + d)}px, ${y * (h * .92 + d)}px) scale(${s * .9})`, opacity: 0 }], { duration: 1500, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'both' });
+  });
+}
+// Fresh ink is darker and catches the light once, then dries to the worn print underneath.
+function wetInk(spot, chopEl) {
+  const wet = chopEl.cloneNode(); wet.className = 'chop pwet'; wet.alt = ''; wet.removeAttribute('data-chop'); chopEl.after(wet);
+  wet.animate([{ opacity: .95 }, { opacity: .9, offset: .35 }, { opacity: 0 }], { duration: 1900, easing: 'ease-in-out', fill: 'forwards' });
+  const g = document.createElement('i'); g.className = 'pglint'; g.innerHTML = '<b></b>';
+  g.style.webkitMaskImage = g.style.maskImage = `url("${chopEl.src}")`; wet.after(g);
+  g.firstChild.animate([{ transform: 'translateX(-130%) skewX(-18deg)' }, { transform: 'translateX(330%) skewX(-18deg)' }], { duration: 950, delay: 420, easing: 'ease-in-out', fill: 'both' });
+}
+// The chop is a sky lantern, so one floats up out of the print.
+function flyLantern(chopEl) {
+  const r = chopEl.getBoundingClientRect(), el = document.createElement('div'); if (!r.width) return;
+  el.className = 'plantern'; el.setAttribute('aria-hidden', 'true');
+  Object.assign(el.style, { left: `${r.left + r.width / 2 - 115}px`, top: `${r.top + r.height / 2 - 133}px` });
+  el.innerHTML = `<svg viewBox="-60 -60 380 420"><defs><radialGradient id="plg" cx=".5" cy=".86" r=".85"><stop offset="0" stop-color="#FFF3C4"/><stop offset=".35" stop-color="#FFD27A"/><stop offset="1" stop-color="#E88A3C"/></radialGradient><radialGradient id="plh"><stop offset=".45" stop-color="#FFC665" stop-opacity=".55"/><stop offset="1" stop-color="#FFC665" stop-opacity="0"/></radialGradient></defs>
+    <ellipse cx="130" cy="150" rx="186" ry="206" fill="url(#plh)"/><path d="${LANTERN}" fill="url(#plg)" stroke="#B4622A" stroke-width="3"/><path d="M96 12C74 80 76 190 92 272M164 12c22 68 20 178 4 260M130 9v264" fill="none" stroke="#B4622A" stroke-width="2" opacity=".4"/><path d="M60 262h140" stroke="#8A4A1E" stroke-width="7" stroke-linecap="round"/></svg>`;
+  document.body.appendChild(el);
+  const go = Math.max(340, r.top + r.height);
+  el.animate([{ transform: 'rotate(-7deg) scale(1)', opacity: 0 }, { transform: 'translateY(-6px) rotate(-6deg) scale(.97)', opacity: .92, offset: .13, easing: 'ease-in-out' }, { transform: `translate(26px, ${-go * .42}px) rotate(4deg) scale(.62)`, opacity: .96, offset: .5, easing: 'ease-in-out' }, { transform: `translate(-10px, ${-go * .78}px) rotate(-3deg) scale(.4)`, opacity: .9, offset: .8, easing: 'linear' }, { transform: `translate(6px, ${-go * 1.12}px) rotate(2deg) scale(.28)`, opacity: 0 }], { duration: 3600, easing: 'ease-out', fill: 'both' });
+  setTimeout(() => el.remove(), 3700);
+}
+// The stamped page fills itself in: the chop settles in its place, the sentence is written, the stops are put on the map day by day.
+function unfold(page, from) {
+  const EASE = 'cubic-bezier(.2,.8,.2,1)', c = page.querySelector('.chop'), to = c.getBoundingClientRect(), bottom = page.parentNode.getBoundingClientRect().bottom;
+  const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
+  c.animate([{ transform: `translate(${dx}px, ${dy}px) rotate(-7deg) scale(${from.width / to.width})` }, { transform: 'rotate(-7deg)' }], { duration: 620, easing: 'cubic-bezier(.45,0,.15,1)' });
+  const seen = el => el.getBoundingClientRect().top < bottom, rise = (el, delay) => el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay, easing: EASE, fill: 'backwards' });
+  const sum = page.querySelector('.psum'), words = sum.textContent.split(' '), also = page.querySelector('.palso');
+  let t = 420;
+  if (also) rise(also, t);
+  t += 80;
+  sum.innerHTML = words.map(w => `<span>${esc(w)}</span>`).join(' ');
+  [...sum.children].forEach((w, i) => w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: t + i * 42, fill: 'backwards' }));
+  t += words.length * 42;
+  setTimeout(() => { if (sum.isConnected) sum.textContent = words.join(' '); }, t + 400);
+  const map = page.querySelector('.pmap');
+  if (map && seen(map)) {
+    rise(map, t - 200);
+    const dots = [...map.querySelectorAll('.ms')], gap = Math.min(70, 1300 / dots.length);
+    dots.forEach((d, i) => d.animate([{ opacity: 0, transform: 'scale(2.4)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: t + 100 + i * gap, easing: 'cubic-bezier(.3,1.4,.5,1)', fill: 'backwards' }));
+    map.querySelectorAll('.mr').forEach((p, i, all) => p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: t + 160 + (i + 1) / all.length * dots.length * gap, fill: 'backwards' }));
+    t += 250;
+  }
+  page.querySelectorAll('.pdays li').forEach((li, i) => { if (seen(li)) rise(li, t + i * 80); });
+}
+
+/* ---------- the sound and the bump ----------
+   A short wooden thump, made here (no file). "ambient" follows the iPhone's silent switch and doesn't stop music.
+   iPhones only let sound start from a tap, so it is prepared on the tap that opens this page (wake). */
+let ac = null;
+export function wake() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state !== 'running') ac.resume().catch(() => {});
+  } catch { ac = null; }
+}
+function noise(at, len, type, freq, vol) {
+  const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = b; f.type = type; f.frequency.value = freq; g.gain.value = vol; s.connect(f).connect(g).connect(ac.destination); s.start(at);
+}
+function thud() {
+  bump();
+  wake(); if (!ac || ac.state !== 'running') return;
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(52, t + .11);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.55, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + .24);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .26);
+  noise(t, .06, 'lowpass', 1100, .5);
+}
+const peel = () => { if (ac?.state === 'running') noise(ac.currentTime, .05, 'bandpass', 2300, .12); };
+// Android vibrates. iPhone Safari has no vibration; flipping its native switch gives a tick on the versions that allow it, and nothing on the others.
+function bump() {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(28); return; }
+    const l = document.createElement('label'), i = document.createElement('input');
+    i.type = 'checkbox'; i.setAttribute('switch', ''); l.style.display = 'none'; l.append(i); l.addEventListener('click', e => e.stopPropagation());
+    document.body.append(l); l.click(); l.remove();
+  } catch {}
 }
 
 /* ---------- the picture to keep or send (no money on it) ---------- */
