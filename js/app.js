@@ -2,29 +2,30 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612112102';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612112102';
-import * as sync from './sync.js?v=202612112102';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612112102';
-import * as spend from './expenses.js?v=202612112102';
-import * as ess from './essentials.js?v=202612112102';
-import * as bills from './bills.js?v=202612112102';
-import * as tt from './timetable.js?v=202612112102';
-import * as money from './money.js?v=202612112102';
-import * as photos from './photos.js?v=202612112102';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612112102';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612112102';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612112102';
-import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612112102';
-import * as tidy from './maptidy.js?v=202612112102';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612112102';
-import * as tr from './transit.js?v=202612112102';
-import * as off from './offline.js?v=202612112102';
-import { offlineHTML, saveOffline } from './offline.js?v=202612112102';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612112102';
-import * as fx from './motion.js?v=202612112102';
-import * as reorder from './reorder.js?v=202612112102';
-import * as usage from './usage.js?v=202612112102';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612132342';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612132342';
+import * as sync from './sync.js?v=202612132342';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612132342';
+import * as spend from './expenses.js?v=202612132342';
+import * as ess from './essentials.js?v=202612132342';
+import * as bills from './bills.js?v=202612132342';
+import * as tt from './timetable.js?v=202612132342';
+import * as money from './money.js?v=202612132342';
+import * as photos from './photos.js?v=202612132342';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612132342';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612132342';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612132342';
+import { parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612132342';
+import * as tidy from './maptidy.js?v=202612132342';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612132342';
+import * as tr from './transit.js?v=202612132342';
+import * as off from './offline.js?v=202612132342';
+import { offlineHTML, saveOffline } from './offline.js?v=202612132342';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612132342';
+import * as fx from './motion.js?v=202612132342';
+import * as reorder from './reorder.js?v=202612132342';
+import * as usage from './usage.js?v=202612132342';
+import * as passport from './passport.js?v=202612132342';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -74,6 +75,7 @@ function saveTrip(patch) {
 }
 if (viewOnly) document.documentElement.classList.add('viewonly');
 tt.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
+passport.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id) });
 photos.init({ wanted: () => roots().map(p => ({ id: p.id, at: p.photoAt })), onChange: () => { renderPanel(); } });
 const syncPhotos = () => { if (!viewOnly) photos.syncNow(roots().map(p => ({ id: p.id, at: p.photoAt }))); };
 const PLAN_MODES = ['today', 'days'];
@@ -246,9 +248,12 @@ function applyRemote(list) {
   const m = list.find(x => x.id === META_ID);
   if (m) { trip = cleanTrip(m); try { localStorage.setItem(META_KEY, JSON.stringify(trip)); } catch {} }
   tt.applyRemote(list);
-  places = list.filter(x => x.id !== META_ID && !tt.isEntry(x)).map(cleanPlace).filter(Boolean);
+  const wasFin = passport.fin()?.at; passport.applyRemote(list);
+  places = list.filter(x => x.id !== META_ID && !tt.isEntry(x) && !passport.isRow(x)).map(cleanPlace).filter(Boolean);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(places)); } catch {}
   setTimeout(syncPhotos, 0);   // a new or changed photo elsewhere: fetch it
+  const f = passport.fin();
+  if (f && f.at !== wasFin && !passport.stamped(finMe())) toastAction(f.by != null && bills.hasNames() ? `${bills.names()[f.by]} finished the trip` : 'The trip is finished', 'Stamp your passport', openPassport);
   if (view.kind === 'edit') { renderMap(); return; }
   renderMap(); renderPanel();
 }
@@ -709,6 +714,7 @@ function renderPanelInner() {
   if (view.kind === 'sort') { renderSort(head, body); return; }
   if (view.kind === 'essentials') { ess.render(head, body, view, essCtx()); return; }
   if (view.kind === 'money') { money.render(head, body, view, moneyCtx()); return; }
+  if (view.kind === 'passport') { passport.render(head, body, finCtx()); return; }
 
   if (view.kind === 'detail') {
     const p = places.find(x => x.id === view.id);
@@ -945,6 +951,7 @@ const ico = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke
 const ICO = {
   card: ico('<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M7 10h5M7 14h8"/>'),
   split: ico('<circle cx="8" cy="8.500" r="3"/><circle cx="16.500" cy="9.500" r="2.500"/><path d="M2.500 19c.5-3 2.700-4.500 5.500-4.500s5 1.500 5.500 4.500M15 14.600c3.200-.5 5.700.9 6.500 4.400"/>'),
+  chop: ico('<path d="M9 13.500c.5-2-1.500-3.500-1.500-6a4.500 4.500 0 0 1 9 0c0 2.500-2 4-1.500 6M5 17.500v-2.200c0-1 .8-1.800 1.800-1.800h10.400c1 0 1.800.8 1.800 1.800v2.200zM6.500 20.500h11"/>'),
   coin: ico('<circle cx="12" cy="12" r="8"/><path d="M12 7.5v9M14.5 9.5c-.6-.8-1.5-1.1-2.5-1.1-1.5 0-2.5.8-2.5 1.9 0 2.6 5 1.2 5 3.8 0 1.100-1 2-2.500 2-1.100 0-2-.4-2.700-1.200"/>'),
   sync: ico('<path d="M19 8a7.500 7.500 0 0 0-13.500-1.500M5 16a7.500 7.500 0 0 0 13.500 1.500"/><path d="M5.500 3v3.500H9M18.500 21v-3.500H15"/>'),
   down: ico('<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 19.500h14"/>'),
@@ -998,6 +1005,7 @@ function openMainMenu() {
   openPop($('#menuBtn'), `<div class="qhead">Menu</div>
     ${pi('essentials', ICO.card, 'Trip essentials', 'Hotel address, bookings, flights, emergency numbers')}
     ${pi('money', ICO.coin, 'Money', 'Your spending, shared bills, who owes who')}
+    ${passport.fin() ? pi('finish', ICO.chop, 'Your trip page', 'The passport chop and a look back') : ['on', 'after'].includes(todayInfo().state) ? pi('finish', ICO.chop, 'Finish the trip', 'Get your passport chop and a page to look back on') : ''}
     <div class="qsep"></div>
     ${pi('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}
     <div class="qsep"></div>
@@ -1009,13 +1017,14 @@ function openMainMenu() {
     if (act === 'theme') { setTheme(isNight() ? 'day' : 'night', $('#menuBtn')); return; }
     if (act === 'essentials') openEssentials();
     else if (act === 'money') openMoney();
+    else if (act === 'finish') openPassport();
     else if (act === 'sync') openSync();
     else if (act === 'export') exportPins();
     else if (act === 'import') $('#importFile').click();
   });
 }
 /* ---------- phone navigation: one bottom bar (Map, Plan, Add, Money, Trip) ---------- */
-const TRIP_VIEWS = ['trip', 'essentials', 'sync'];
+const TRIP_VIEWS = ['trip', 'essentials', 'sync', 'passport'];
 const useTabs = () => isMobile() && !viewOnly;
 function currentTab() {
   const k = view.kind;
@@ -1044,7 +1053,7 @@ function goTab(tab) {
   } else if (tab === 'plan') {
     if (same) { setSheet(panelEl.dataset.sheet === 'full' ? 'half' : 'full'); return; }
     const ti = todayInfo(); recapDay = null;
-    if (!isPlanMode(listMode)) applyListMode(ti.state === 'on' && stopsOf(ti.day).length ? 'today' : 'days');
+    if (!isPlanMode(listMode)) applyListMode((ti.state === 'on' && stopsOf(ti.day).length) || finWaiting() ? 'today' : 'days');
     view = { kind: 'list' }; navMap(); renderPanel(); setSheet('half');
   } else if (tab === 'money') {
     openMoney();
@@ -1069,11 +1078,13 @@ function renderTrip(head, body) {
     <button type="button" class="tcard" data-trip="essentials"><span class="eyebrow">Trip essentials</span>
       <b>${esc(e.stayName || 'Hotel, flights and bookings')}</b>
       <small>${e.empty ? 'Add your hotel address, flights and booking references. Opens without signal.' : 'Address to show a driver, flights, bookings, emergency numbers'}</small></button>
+    ${passport.fin() ? passport.cardHTML(finCtx()) : ''}
     <h3 class="ehead">Look</h3>
     ${themeHTML()}
     ${liteHTML()}
     <h3 class="ehead">Setup</h3>
-    <div class="trows">${row('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}</div>
+    <div class="trows">${row('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}
+      ${!passport.fin() && ['on', 'after'].includes(todayInfo().state) ? row('finish', ICO.chop, 'Finish the trip', 'Get your passport chop and a page to look back on') : ''}</div>
     <h3 class="ehead">Backup</h3>
     <div class="trows">${row('export', ICO.out, 'Back up places', 'Save a file of all your places')}
       ${row('import', ICO.inn, 'Restore from a file')}</div>
@@ -1474,19 +1485,22 @@ function todayBody() {
     return `<div class="tnote"><b>${ti.inDays === 1 ? 'Your trip starts tomorrow' : `Your trip starts in ${ti.inDays} days`}</b>
       <p>${esc(dayDate(1).text)}. Here is your first day.</p></div>${ti.n ? dayPreviewHTML(1, 'Day 1') : `<div class="empty"><p>No day plans yet.</p><p>${toDays}</p></div>`}`;
   }
+  if (ti.state === 'after' && !ro) return `${passport.cardHTML({ ...finCtx(), full: true })}<p class="fintoday">${toDays}</p>`;
   if (ti.state === 'after') {
     const nv = places.filter(p => p.visited).length;
     return `<div class="tnote"><b>The trip has ended</b><p>You visited ${nv} of ${places.length} places.</p><p>${toDays}</p></div>`;
   }
   const d = ti.day, all = stopsOf(d), todo = all.filter(p => !p.visited), done = all.filter(p => p.visited);
+  // Finished: the trip page (or the chop still to press) leads. Last day, nothing left to do: the way to finish it.
+  const finTop = !ro && passport.fin() ? passport.cardHTML(finCtx()) : '', finEnd = !ro && !finTop && d === ti.n ? passport.cardHTML({ ...finCtx(), full: !todo.length }) : '';
   if (!all.length) {
-    return `<div class="tnote"><b>Nothing planned for today</b>
+    return `${finTop || finEnd}<div class="tnote"><b>Nothing planned for today</b>
       <p>${dayTitle(d) ? esc(dayTitle(d)) + '. ' : ''}Pick a few places for Day ${d}, or see what is close to you.</p>
       <div class="row">${ro ? '' : `<button type="button" class="btn primary" data-dayadd="${d}">+ Add places to today</button>`}<button type="button" class="btn" data-listmode="near">Near me</button></div></div>`;
   }
-  let out = dayTitle(d) && todo.length ? `<p class="todaytitle">${esc(dayTitle(d))}</p>` : '';   // the recap shows the title itself
+  let out = finTop + (dayTitle(d) && todo.length ? `<p class="todaytitle">${esc(dayTitle(d))}</p>` : '');   // the recap shows the title itself
   if (!todo.length) {
-    out += recapHTML(d, all, ti);
+    out += recapHTML(d, all, ti) + finEnd;
   } else {
     out += nextCardHTML(todo[0], all.indexOf(todo[0]), all.length);
     if (todo.length > 1) {
@@ -1499,6 +1513,7 @@ function todayBody() {
   }
   if (done.length) out += `<div class="group"><h3>Done today <span>${done.length}</span></h3>` + done.map(p => itemHTML(p, timeTag(p))).join('') + `</div>`;
   out += `<div class="dayact">${ro ? '' : `<button type="button" class="tchip" data-dayadd="${d}">+ Add or change today’s places</button>`}</div>${todo.length ? `<button type="button" class="btn recapbtn wide" data-recap="${d}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9.5L19 7v13.5H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12h7M9 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Recap of today so far</button>` : ''}`;
+  if (todo.length) out += finEnd;
   return out;
 }
 // Today shows only today's stops and route on the map; other tabs show everything.
@@ -1507,6 +1522,79 @@ function applyListMode(m) {
   const ti = todayInfo();
   dayFocus = m === 'today' && ti.state === 'on' ? ti.day : m === 'days' ? dayFocus : null;
   if (m === 'near' && !me) startLocate();
+}
+
+/* ---------- finishing the trip (js/passport.js) ---------- */
+const finMe = () => (bills.hasNames() ? bills.meIdx() : null);
+const finWaiting = () => !viewOnly && (passport.fin() ? !passport.stamped(finMe()) : todayInfo().state === 'after' && places.some(p => p.day));
+const seenRoots = () => roots().filter(p => family(p.id).some(x => x.visited));
+function finCtx() {
+  const me = finMe(), names = bills.hasNames() ? bills.names() : null, rate = bills.getRate();
+  const seen = seenRoots(), bal = names && me != null ? (me === 0 ? 1 : -1) * bills.balance() : 0, baht = v => '฿' + Math.round(v).toLocaleString('en-MY');
+  const together = names ? bills.rows().filter(b => b.kind === 'bill').reduce((t, b) => t + (b.cur === 'MYR' ? b.amount * rate : b.amount), 0) : 0;
+  const own = spend.sum([...spend.entries().filter(x => !x.plan), ...(me != null ? spend.myBillRows() : [])]);
+  return { me, names, color: dayColor, days: Math.max(1, tripDays()), seen: seen.length, of: roots().filter(p => family(p.id).some(x => x.day || x.visited)).length,
+    loose: places.filter(p => p.day && !p.visited).sort((a, b) => a.day - b.day || a.order - b.order),
+    owes: Math.abs(bal) < .5 ? '' : `${bal > 0 ? `${names[1 - me]} owes you` : `You owe ${names[1 - me]}`} ${baht(Math.abs(bal))}`,
+    photos: seen.filter(p => photos.url(p.id, p.photoAt)).sort((a, b) => b.fav - a.fav).slice(0, 6).map(p => ({ id: p.id, name: shortName(p.name), url: photos.url(p.id, p.photoAt) })),
+    together: together >= 1 ? baht(together) : '', own: own >= .005 ? 'RM ' + own.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '' };
+}
+function openPassport() {
+  if (guardEdit(openPassport)) return;
+  draft = null; setMode('browse'); view = { kind: 'passport' }; navMap(); renderPanel(); setSheet('full'); $('#pbody').scrollTop = 0;
+}
+// How far you went: each day from where you stayed, round the stops you ticked off and back; by road where the router answers within a few seconds, else a straight-line guess.
+async function tripKm(days) {
+  const until = Date.now() + 6000; let m = 0;
+  for (const [i, stops] of days.entries()) {
+    const home = stops.length ? stayOf(isoOfDay(i + 1)) : null;
+    const st = (home ? [home, ...stops, home] : stops).filter((p, k, a) => !k || rootId(p) !== rootId(a[k - 1]));
+    if (st.length < 2) continue;
+    let r; while (!(r = routeFor(st, () => {})) && navigator.onLine && Date.now() < until) await new Promise(ok => setTimeout(ok, 200));
+    m += r ? r.legs.reduce((t, l) => t + (l.walkM <= WALK_MAX_M ? l.walkM : l.driveM), 0) : st.slice(1).reduce((t, p, i) => t + km(st[i], p) * 1300, 0);
+  }
+  return m / 1000;
+}
+let finishing = false;
+async function finishTrip(btn) {
+  if (finishing) return;
+  finishing = true; btn.disabled = true; btn.textContent = 'Putting your page together…';
+  try {
+    const n = Math.max(1, tripDays()), byDay = Array.from({ length: n }, (_, i) => stopsOf(i + 1).filter(p => p.visited));
+    const dist = await tripKm(byDay), seen = seenRoots(), favs = roots().filter(p => p.fav);
+    const ok = passport.finish({ start: trip.start, days: n, seen: seen.length, of: finCtx().of, favs: favs.filter(p => seen.includes(p)).length, favOf: favs.length, km: Math.round(dist * 10) / 10,
+      list: byDay.map((st, i) => ({ d: i + 1, title: dayTitle(i + 1), stops: st.map(p => ({ id: p.id, n: p.name, a: +p.lat.toFixed(4), o: +p.lng.toFixed(4) })) })) }, finMe());
+    $('#toast').hidden = true;   // an Undo left from before would change places behind the saved page
+    if (!ok) toast('Couldn’t save that. Is this browser’s storage full?');
+  } finally { finishing = false; }
+  openPassport();
+}
+// Clicks on the finish card, the stamp screen and the trip page.
+function onFinClick(t) {
+  const tick = t.closest('[data-fintick]');
+  if (tick) {
+    const id = tick.dataset.fintick, list = places.filter(p => (id === '*' ? p.day && !p.visited : p.id === id));
+    if (list.length) withUndo(() => { const now = Date.now(); for (const p of list) Object.assign(p, { visited: true, updatedAt: now }); persist(); renderMap(); renderPanel(); }, list.length > 1 ? `${list.length} stops ticked off` : `“${shortName(list[0].name)}” ticked off`);
+    return true;
+  }
+  const b = t.closest('[data-fin]'); if (!b) return false;
+  const act = b.dataset.fin;
+  if (act === 'open') openPassport();
+  else if (act === 'check') { passport.toggleLoose(); const y = $('#pbody').scrollTop; renderPanel(); $('#pbody').scrollTop = y; }
+  else if (act === 'money') openMoney();
+  else if (act === 'go') finishTrip(b);
+  else if (act === 'stamp') {
+    b.disabled = true;
+    passport.press($('.pspot'), calmMotion(), () => { passport.stamp(finMe()); if (view.kind === 'passport') { renderPanel(); $('#pbody').scrollTop = 0; } });
+    if (!calmMotion()) setTimeout(releaseLanterns, 420);
+  }
+  else if (act === 'picture') passport.savePicture(finCtx(), isMobile(), toast);
+  else if (act === 'reopen') {
+    const undo = passport.reopen(); if (!undo) return true;
+    renderPanel(); $('#pbody').scrollTop = 0;
+    toastAction('The trip is open again', 'Undo', () => { undo(); renderPanel(); });
+  }
+  return true;
 }
 
 /* ---------- list modes, visited, days, location ---------- */
@@ -1704,7 +1792,7 @@ async function loadViewOnly() {
     const all = Array.isArray(rows) ? rows : [];
     const m = all.find(r => r.id === META_ID); if (m) trip = cleanTrip(m.data);
     tt.applyRemote(all.map(r => ({ ...r.data, id: r.id })), false);
-    places = all.filter(r => r.id !== META_ID && !tt.isEntry(r)).map(r => cleanPlace({ ...r.data, id: r.id })).filter(Boolean);
+    places = all.filter(r => r.id !== META_ID && !tt.isEntry(r) && !passport.isRow(r)).map(r => cleanPlace({ ...r.data, id: r.id })).filter(Boolean);
     renderMap(); renderPanel();
     return true;
   } catch (e) {
@@ -2534,6 +2622,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (view.kind === 'list' && listMode === 'days' && tt.onClick(t, ttCtx())) return;
   if (view.kind === 'sync' && spend.onClick(t, spendCtx())) return;
   if (view.kind === 'money' && (money.onClick(t, moneyCtx()) || bills.onClick(t, billsCtx()))) return;
+  if (onFinClick(t)) return;
   const lts = t.closest('[data-lite-set]');
   if (lts) { try { if (lts.dataset.liteSet === 'auto') localStorage.removeItem('cm-trip-map-lite'); else localStorage.setItem('cm-trip-map-lite', lts.dataset.liteSet); } catch {} toast('Reloading…'); setTimeout(() => location.reload(), 250); return; }
   const ths = t.closest('[data-theme-set]');
@@ -2544,6 +2633,7 @@ document.querySelector('.panel').addEventListener('click', e => {
     const act = trp.dataset.trip;
     if (act === 'essentials') openEssentials();
     else if (act === 'sync') { openSync(); setSheet('full'); }
+    else if (act === 'finish') openPassport();
     else if (act === 'export') exportPins();
     else if (act === 'import') $('#importFile').click();
     return;
@@ -2712,21 +2802,22 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
     setInterval(() => { if (document.visibilityState === 'visible') loadViewOnly(); }, 60000);
     return;
   }
-  load(); loadTrip(); spend.load(); ess.load(); bills.load(); tt.load(); photos.load(); spend.setShares(bills.myShares);
+  load(); loadTrip(); spend.load(); ess.load(); bills.load(); tt.load(); photos.load(); passport.load(); spend.setShares(bills.myShares);
   // Pins gained time/end (29 Nov 2026). A device that ran an older version kept copies without them, which look
   // up to date. Forgetting what the server has makes the next sync take the server's copy on equal timestamps
   // (syncRows treats a row it hasn't seen as the server's); local edits that are newer still go up.
   // 3 = photoAt (29 Nov 2026). 4 = copyOf, a place on more than one day. 5 = dnote, a note per day (both 29 Nov 2026).
   try { if (+(localStorage.getItem('cm-trip-map-schema') || 0) < 7) { localStorage.removeItem('cm-trip-map-known'); localStorage.setItem('cm-trip-map-schema', '7'); } } catch {}
   await seedOnFirstVisit();
-  { const ti = todayInfo(); if (ti.state === 'on' && stopsOf(ti.day).length) applyListMode('today'); }
+  { const ti = todayInfo(); if ((ti.state === 'on' && stopsOf(ti.day).length) || finWaiting()) applyListMode('today'); }
   renderMap(); renderPanel();
+  if (finWaiting() && isMobile()) setSheet('half');   // the trip is over: show the way to finish or stamp it
   if (places.length) fitAll();
   // A link for your own devices carries both codes: #join=TRIP&spend=SPENDING. Each module reads its own part.
   const both = location.hash.match(/^#join=([A-Za-z0-9-]+)&spend=([A-Za-z0-9-]+)$/);
   if (both) history.replaceState(null, '', location.pathname + location.search + '#join=' + both[1]);
   sync.startSync({
-    getPlaces: () => [...places, ...tt.rows(), ...(trip.updatedAt ? [{ ...trip, id: META_ID, name: 'trip settings' }] : [])],
+    getPlaces: () => [...places, ...tt.rows(), ...passport.rows(), ...(trip.updatedAt ? [{ ...trip, id: META_ID, name: 'trip settings' }] : [])],
     applyRemote,
     onStatus: renderStatus,
     onJoined: () => { view = { kind: 'sync' }; draft = null; renderPanel(); toast(both ? 'This device now has your trip and your spending' : 'This device is now synced with your trip'); autoOffline(); },
@@ -2739,6 +2830,7 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { load(); i
   // Shared bills: a remote change refreshes whichever money panel is open.
   bills.startSync({ onChange: local => {
     if (view.kind === 'money' && !local) money.keepForm(renderPanel);
+    if (view.kind === 'passport' && !local) renderPanel();
   } });
   // Private spending sync: its own secret code, never the trip code.
   spend.startSync({
