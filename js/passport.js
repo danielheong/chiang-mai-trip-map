@@ -6,7 +6,7 @@
 //   js/bills.js), so a person's other devices know, and the other phone can say "Sam has stamped theirs".
 //   A stamp belongs to one finish (`for` = its time): reopening and finishing again means a new stamp.
 // - The chop, and the picture to send, are painted on a canvas once. No live SVG filters (slow on iPhone).
-import { esc } from './util.js?v=202612132355';
+import { esc } from './util.js?v=202612140001';
 
 const KEY = 'cm-trip-map-passport';   // { rows: [fin, stamps…], mine: { for, at, i } }
 const FIN = '__fin', STAMP = ['__f0', '__f1'];
@@ -284,13 +284,13 @@ function ready(spot, key) {
     const o = { duration: 1700, delay: 800, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' };
     me.anims = [st.animate([{ transform: pose(HOVER, -3) }, { transform: pose(HOVER + 9, -4.2) }], o), sh.animate([shadePose(HOVER), shadePose(HOVER + 9)], o)];
   }
-  shown = key;
+  shown = key; spot.classList.add('live');
   // Finger on the stamp: the sheet's own drag and the page's scroll stay out of it.
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(t => spot.addEventListener(t, e => { e.stopPropagation(); if (e.cancelable && t !== 'touchend') e.preventDefault(); }, { passive: false }));
   spot.addEventListener('pointerdown', e => {
     if (e.button > 0 || busy) return;
     try { spot.setPointerCapture(e.pointerId); } catch {}
-    const held = new Promise(r => ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => spot.addEventListener(t, r, { once: true })));
+    const held = new Promise(r => ['pointerup', 'pointercancel', 'blur'].forEach(t => addEventListener(t, r, { once: true, capture: true })));   // on the window: letting go counts even if the screen changed meanwhile
     press(me, held);
   });
 }
@@ -331,6 +331,7 @@ async function press(me, held) {
 function finishPress(chopEl, quiet) {
   const from = chopEl.isConnected ? chopEl.getBoundingClientRect() : null, real = !again;
   busy = again = false; live = null;
+  try { ac?.suspend().catch(() => {}); } catch {}   // asleep until the next tap that may lead to a stamp (wake)
   hooks.pressed(real);
   const page = document.querySelector('#pbody .pkeep');
   if (page && from && !quiet) unfold(page, from);

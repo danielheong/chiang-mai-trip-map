@@ -1460,24 +1460,24 @@ html.reordering,html.reordering *{cursor:grabbing!important;-webkit-user-select:
 .ppage{--ink:#2E2A24;--muted:#5F5749;--line:#D8CCAE;--rule:#D8CCAE;position:relative;color:var(--ink);background:#F7F1E1 var(--pagelines,none);border-radius:10px 16px 12px 14px;padding:18px 18px 22px;box-shadow:0 1px 6px rgba(40,32,20,.14)}
 .ppage .chop{display:block;height:auto}
 .ppage .btn.primary{width:100%;min-height:50px;font-size:20px}
-.pstamp{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:100%}
+.pstamp{overflow-x:clip;display:flex;flex-direction:column;align-items:center;text-align:center;min-height:100%}
 .pstamp h2{font:400 29px/1.12 var(--f-hand);margin:8px 0 0}.pstamp > p{margin:6px 0 0;color:var(--muted);max-width:32ch}
-.pspot{position:relative;width:min(262px,74%);margin:auto;padding:22px 0;box-sizing:content-box}
+.pspot{--pt:62px;position:relative;width:min(262px,74%,30vh);margin:auto;padding:var(--pt) 0 22px;box-sizing:content-box}   /* room above for the stamp while it's up */
 .pspot .pline{display:block;width:100%;transform:rotate(-7deg)}
 .pspot .pline path{fill:none;stroke:#8C8264;stroke-width:2;stroke-dasharray:7 8;stroke-linecap:round}
-.pspot .chop{position:absolute;inset:22px 0 auto;width:100%;opacity:0;transform:rotate(-7deg)}
+.pspot .chop{position:absolute;inset:var(--pt) 0 auto;width:100%;opacity:0;transform:rotate(-7deg)}
 .pspot.down .pline{opacity:0}.pspot.down .chop{opacity:1}
 /* the hand stamp over it: press it down with a finger (js/passport.js, "pressing the stamp") */
-.pspot{touch-action:none;cursor:grab;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.pspot.live{touch-action:none;cursor:grab;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .going .pspot{cursor:grabbing}
-.pstamper{position:absolute;inset:22px 0 auto;width:100%;overflow:visible;will-change:transform;z-index:2}
-.pshade{position:absolute;inset:22px 0 auto;aspect-ratio:260/300;z-index:1;will-change:transform,opacity}
+.pstamper{position:absolute;inset:var(--pt) 0 auto;width:100%;overflow:visible;will-change:transform;z-index:2}
+.pshade{position:absolute;inset:var(--pt) 0 auto;aspect-ratio:260/300;z-index:1;will-change:transform,opacity}
 .pshade::before{content:"";position:absolute;inset:-9% -11%;background:radial-gradient(closest-side,rgba(52,38,18,.5) 58%,rgba(52,38,18,.2) 80%,rgba(52,38,18,0))}
-.psplash{position:absolute;inset:22px 0 auto;aspect-ratio:260/300;pointer-events:none}
+.psplash{position:absolute;inset:var(--pt) 0 auto;aspect-ratio:260/300;pointer-events:none}
 .psplash svg{position:absolute;inset:0;width:100%;overflow:visible}.psplash path{fill:none;stroke:#17605F;stroke-width:4}
 .psplash i{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:52% 48% 60% 40%;background:#17605F}
 .pspot.down .pwet{mix-blend-mode:multiply}
-.pglint{position:absolute;inset:22px 0 auto;aspect-ratio:260/300;transform:rotate(-7deg);overflow:hidden;pointer-events:none;-webkit-mask:center/100% 100% no-repeat;mask:center/100% 100% no-repeat}
+.pglint{position:absolute;inset:var(--pt) 0 auto;aspect-ratio:260/300;transform:rotate(-7deg);overflow:hidden;pointer-events:none;-webkit-mask:center/100% 100% no-repeat;mask:center/100% 100% no-repeat}
 .pglint b{position:absolute;inset:0 auto 0 0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent)}
 .plantern{position:fixed;width:230px;pointer-events:none;z-index:4801;will-change:transform,opacity}.plantern svg{display:block;width:146%;margin:-23% 0 0 -23%}
 .pstamp > .phint{margin:0 0 12px;transition:opacity .2s}.pstamp .btn.primary{transition:opacity .2s}
