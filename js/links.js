@@ -1,5 +1,5 @@
 // Pasted Google Maps links, coordinates and share text → a location (short links go through the Supabase "unfurl" helper).
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140001';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612142104';
 
 /* ---------- Google's own ID for a place (13 Dec 2026) ----------
    Links shared from the Maps app often carry no coordinates, only the name and an ID ("ftid", two hex numbers).

@@ -6,11 +6,11 @@
 //   js/bills.js), so a person's other devices know, and the other phone can say "Sam has stamped theirs".
 //   A stamp belongs to one finish (`for` = its time): reopening and finishing again means a new stamp.
 // - The chop, and the picture to send, are painted on a canvas once. No live SVG filters (slow on iPhone).
-import { esc } from './util.js?v=202612140001';
+import { esc } from './util.js?v=202612142104';
 
 const KEY = 'cm-trip-map-passport';   // { rows: [fin, stamps…], mine: { for, at, i } }
 const FIN = '__fin', STAMP = ['__f0', '__f1'];
-const CITY = 'Chiang Mai';
+export const CITY = 'Chiang Mai', COUNTRY = 'Thailand';
 const INK = '#17605F', DATE = '#BC3422', PAGE = '#F7F1E1', TEXT = '#2E2A24', SOFT = '#5F5749', RULE = '#D8CCAE';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -94,9 +94,12 @@ export function sentence(f, names) {
   return who ? `${who}${days} here, ${bits.join(', and ')}.` : `${cap(days)} here. You ${bits.join(', and ')}.`;
 }
 
+// For the passport page: "Six days, 17 places, all five must-gos"
+export const inShort = f => `${cap(word(f.days))} ${plural(f.days, 'day')}, ${f.seen} ${plural(f.seen, 'place')}${f.favOf && f.favs === f.favOf && f.favOf > 1 ? `, all ${word(f.favOf)} must‑gos` : ''}`;
+
 /* ---------- the chop ---------- */
 // Outline = a sky lantern, in a 260 × 300 box.
-const LANTERN = 'M130 8C194 8 240 44 241 98c1 56-13 112-29 164-3 9-8 13-17 13H65c-9 0-14-4-17-13C32 210 18 154 19 98 20 44 66 8 130 8z';
+export const LANTERN = 'M130 8C194 8 240 44 241 98c1 56-13 112-29 164-3 9-8 13-17 13H65c-9 0-14-4-17-13C32 210 18 154 19 98 20 44 66 8 130 8z';
 const LANTERN_IN = 'M130 17c58 0 101 32 102 82 1 53-12 107-27 157-2 7-6 10-13 10H68c-7 0-11-3-13-10C40 206 27 152 28 99c1-50 44-82 102-82z';
 const ARC = [[64, 124, 66, 79, 94, 61, 130, 61], [130, 61, 166, 61, 194, 79, 196, 124]];
 const hand = n => `${n}px "Patrick Hand", cursive`, title = n => `700 ${n}px "Amatic SC", cursive`, body = (n, w = 400) => `${w} ${n}px Nunito, sans-serif`;
@@ -159,7 +162,7 @@ function chop(f, names) {
   return rec;
 }
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-const chopImg = (f, names, cls = '') => { const r = chop(f, names); return `<img class="chop ${cls}" width="260" height="300" data-chop="${esc(r.key)}" src="${r.url || BLANK}"${r.url ? '' : ' style="visibility:hidden"'} alt="${esc(`${CITY} passport chop, ${dates(f)}`)}">`; };
+export const chopImg = (f, names, cls = '') => { const r = chop(f, names); return `<img class="chop ${cls}" width="260" height="300" data-chop="${esc(r.key)}" src="${r.url || BLANK}"${r.url ? '' : ' style="visibility:hidden"'} alt="${esc(`${CITY} passport chop, ${dates(f)}`)}">`; };
 
 /* ---------- the little trip map ----------
    Real directions, squeezed distances (a place 60 km away shouldn't shrink the old city to a dot). */
@@ -396,8 +399,9 @@ function unfold(page, from) {
 /* ---------- the sound and the bump ----------
    A short wooden thump, made here (no file). "ambient" follows the iPhone's silent switch and doesn't stop music.
    iPhones only let sound start from a tap, so it is prepared on the tap that opens this page (wake). */
-let ac = null;
+let ac = null, hushT = 0;
 export function wake() {
+  clearTimeout(hushT);
   try {
     if (navigator.audioSession) navigator.audioSession.type = 'ambient';
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
@@ -410,6 +414,15 @@ function noise(at, len, type, freq, vol) {
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = b; f.type = type; f.frequency.value = freq; g.gain.value = vol; s.connect(f).connect(g).connect(ac.destination); s.start(at);
 }
+// Paper moving: a soft breath of noise that swells and fades (js/passbook.js turns its pages with it).
+export function paper(len, f0, f1, vol, peak = .35) {
+  if (ac?.state !== 'running') return;
+  const n = Math.ceil(ac.sampleRate * len), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let lvl = 1;
+  for (let i = 0; i < n; i++) { const t = i / n; if (i % 300 === 0) lvl = .55 + Math.random() * .45; d[i] = (Math.random() * 2 - 1) * lvl * (t < peak ? (t / peak) ** 1.6 : (1 - (t - peak) / (1 - peak)) ** 2.2); }
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), at = ac.currentTime;
+  s.buffer = b; f.type = 'bandpass'; f.Q.value = .7; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + len); g.gain.value = vol; s.connect(f).connect(g).connect(ac.destination); s.start();
+}
+export const hush = () => { clearTimeout(hushT); hushT = setTimeout(() => { try { ac?.suspend().catch(() => {}); } catch {} }, 400); };   // asleep until the next tap that needs it (wake)
 function thud() {
   bump();
   wake(); if (!ac || ac.state !== 'running') return;

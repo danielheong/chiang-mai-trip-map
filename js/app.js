@@ -2,30 +2,31 @@
 // Map: Leaflet + CARTO basemap tiles (OpenStreetMap data).
 // Search: built-in list (instant) + Photon geocoder (OpenStreetMap) + pasted Google Maps links/coordinates.
 // Storage: localStorage, with export/import to a JSON file.
-import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612140001';
-import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612140001';
-import * as sync from './sync.js?v=202612140001';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612140001';
-import * as spend from './expenses.js?v=202612140001';
-import * as ess from './essentials.js?v=202612140001';
-import * as bills from './bills.js?v=202612140001';
-import * as tt from './timetable.js?v=202612140001';
-import * as money from './money.js?v=202612140001';
-import * as photos from './photos.js?v=202612140001';
-import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612140001';
-import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612140001';
-import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612140001';
-import { PLACE_ID, parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612140001';
-import * as tidy from './maptidy.js?v=202612140001';
-import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612140001';
-import * as tr from './transit.js?v=202612140001';
-import * as off from './offline.js?v=202612140001';
-import { offlineHTML, saveOffline } from './offline.js?v=202612140001';
-import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612140001';
-import * as fx from './motion.js?v=202612140001';
-import * as reorder from './reorder.js?v=202612140001';
-import * as usage from './usage.js?v=202612140001';
-import * as passport from './passport.js?v=202612140001';
+import { CATS, CAT_KEYS, IDEAS, DIR, AREAS, DECOR, LANDMARKS, EXTRA_ICONS } from './data.js?v=202612142104';
+import { watercolorStyle, nightStyle } from './mapstyle.js?v=202612142104';
+import * as sync from './sync.js?v=202612142104';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612142104';
+import * as spend from './expenses.js?v=202612142104';
+import * as ess from './essentials.js?v=202612142104';
+import * as bills from './bills.js?v=202612142104';
+import * as tt from './timetable.js?v=202612142104';
+import * as money from './money.js?v=202612142104';
+import * as photos from './photos.js?v=202612142104';
+import { routeFor, legText, totalText, WALK_MAX_M } from './routing.js?v=202612142104';
+import { $, esc, PRICE, DAYNAMES, openStatus, newId, isMobile, km, fmtDist, norm } from './util.js?v=202612142104';
+import { artSVG, dotHTML, ICONS, artOf, svgArt, dotFor, prepaint, pinArt, flattenTextures } from './art.js?v=202612142104';
+import { PLACE_ID, parseLoc, isShortLink, isListLink, looksLikeLink, SHORT_HELP, urlIn, textBeforeUrl, linkName, linkHelperReady, unfurlError, resolvePasted } from './links.js?v=202612142104';
+import * as tidy from './maptidy.js?v=202612142104';
+import { shortName, clusterPins, clusterIcon, declutterLabels } from './maptidy.js?v=202612142104';
+import * as tr from './transit.js?v=202612142104';
+import * as off from './offline.js?v=202612142104';
+import { offlineHTML, saveOffline } from './offline.js?v=202612142104';
+import { guessCat, listPinId, existingFor as existingIn } from './listimport.js?v=202612142104';
+import * as fx from './motion.js?v=202612142104';
+import * as reorder from './reorder.js?v=202612142104';
+import * as usage from './usage.js?v=202612142104';
+import * as passport from './passport.js?v=202612142104';
+import * as passbook from './passbook.js?v=202612142104';
 
 const L = window.L;
 const CENTER = [18.7883, 98.9853];
@@ -78,6 +79,9 @@ tt.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.sch
 passport.init({ changed: () => { if (!viewOnly) { localChangeAt = Date.now(); sync.schedule(); } }, markDeleted: id => sync.markDeleted(id), forgetDeleted: id => sync.forgetDeleted(id),
   calm: () => matchMedia('(prefers-reduced-motion: reduce)').matches, lite: () => LITE, lanterns: () => releaseLanterns(),
   pressed: real => { if (real) passport.stamp(finMe()); if (view.kind === 'passport') { renderPanel(); $('#pbody').scrollTop = 0; } } });
+passbook.init({ ctx: () => finCtx(), trip: () => (trip.start && ['on', 'after'].includes(todayInfo().state) ? todayInfo().state : ''),
+  openTrip: () => showWholeTrip(), openPage: () => { openPassport('book'); endSlide(); }, home: () => { draft = null; setPassBack(false); view = { kind: useTabs() ? 'trip' : 'list' }; renderPanel(); endSlide(); setSheet('full', 0); },
+  calm: () => matchMedia('(prefers-reduced-motion: reduce)').matches, lite: () => LITE });
 photos.init({ wanted: () => roots().map(p => ({ id: p.id, at: p.photoAt })), onChange: () => { renderPanel(); } });
 const syncPhotos = () => { if (!viewOnly) photos.syncNow(roots().map(p => ({ id: p.id, at: p.photoAt }))); };
 const PLAN_MODES = ['today', 'days'];
@@ -1014,7 +1018,7 @@ function openMainMenu() {
   openPop($('#menuBtn'), `<div class="qhead">Menu</div>
     ${pi('essentials', ICO.card, 'Trip essentials', 'Hotel address, bookings, flights, emergency numbers')}
     ${pi('money', ICO.coin, 'Money', 'Your spending, shared bills, who owes who')}
-    ${passport.fin() ? pi('finish', ICO.chop, 'Your trip page', 'The passport chop and a look back') : ['on', 'after'].includes(todayInfo().state) ? pi('finish', ICO.chop, 'Finish the trip', 'Get your passport chop and a page to look back on') : ''}
+    ${pi('passport', ICO.chop, 'My passport', passport.fin() ? 'Your chop, and a look back at the trip' : 'Finish the trip to get its chop')}
     <div class="qsep"></div>
     ${pi('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}
     <div class="qsep"></div>
@@ -1026,7 +1030,7 @@ function openMainMenu() {
     if (act === 'theme') { setTheme(isNight() ? 'day' : 'night', $('#menuBtn')); return; }
     if (act === 'essentials') openEssentials();
     else if (act === 'money') openMoney();
-    else if (act === 'finish') openPassport();
+    else if (act === 'passport') { if (!guardEdit(passbook.open)) passbook.open(); }
     else if (act === 'sync') openSync();
     else if (act === 'export') exportPins();
     else if (act === 'import') $('#importFile').click();
@@ -1073,8 +1077,10 @@ $('#tabbar').addEventListener('click', e => { const b = e.target.closest('[data-
 // After every panel render on a phone: mark the tab, and make "back" say where it really goes.
 function decoratePanel() {
   syncTabs();
-  if (!useTabs()) return;
+  if (currentTab() !== 'map') setPassBack(false);
   const k = view.kind, back = $('#phead .back[data-back]');
+  if (view.from === 'book' && back) { back.textContent = '‹ My passport'; return; }
+  if (!useTabs()) return;
   if (k === 'money') back?.remove();
   else if (back) back.textContent = TRIP_VIEWS.includes(k) ? '‹ Trip' : listMode === 'today' ? '‹ Today' : listMode === 'days' ? '‹ Days' : listMode === 'near' ? '‹ Near me' : '‹ Places';
 }
@@ -1087,13 +1093,12 @@ function renderTrip(head, body) {
     <button type="button" class="tcard" data-trip="essentials"><span class="eyebrow">Trip essentials</span>
       <b>${esc(e.stayName || 'Hotel, flights and bookings')}</b>
       <small>${e.empty ? 'Add your hotel address, flights and booking references. Opens without signal.' : 'Address to show a driver, flights, bookings, emergency numbers'}</small></button>
-    ${passport.fin() ? passport.cardHTML(finCtx()) : ''}
+    ${passbook.cardHTML(finCtx())}
     <h3 class="ehead">Look</h3>
     ${themeHTML()}
     ${liteHTML()}
     <h3 class="ehead">Setup</h3>
-    <div class="trows">${row('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}
-      ${!passport.fin() && ['on', 'after'].includes(todayInfo().state) ? row('finish', ICO.chop, 'Finish the trip', 'Get your passport chop and a page to look back on') : ''}</div>
+    <div class="trows">${row('sync', ICO.sync, 'Devices &amp; sharing', devicesSub(sy))}</div>
     <h3 class="ehead">Backup</h3>
     <div class="trows">${row('export', ICO.out, 'Back up places', 'Save a file of all your places')}
       ${row('import', ICO.inn, 'Restore from a file')}</div>
@@ -1533,6 +1538,22 @@ function applyListMode(m) {
   if (m === 'near' && !me) startLocate();
 }
 
+/* ---------- My passport (js/passbook.js): the trip behind the chop ---------- */
+// The map with the trip's pins on it, made ready while the book still covers the screen.
+function showWholeTrip() {
+  draft = null; setMode('browse'); if (listMode !== 'type') applyListMode('type');
+  dayFocus = null; view = { kind: 'list' }; renderMap(); renderPanel(); endSlide(); setSheet('peek', 0); setPassBack(true);
+  let shown = places.filter(visible); if (!shown.length) return null;
+  const mid = k => shown.map(p => p[k]).sort((a, b) => a - b)[shown.length >> 1], c = { lat: mid('lat'), lng: mid('lng') };
+  if (shown.length > 4) { const near = shown.filter(p => km(c, p) < 15); if (near.length >= shown.length * .6) shown = near; }   // one far day trip shouldn't shrink the town to a dot
+  const phone = isMobile();
+  map.fitBounds(L.latLngBounds(shown.map(p => [p.lat, p.lng])), { animate: false, maxZoom: 16, paddingTopLeft: phone ? [28, 160] : [50, 90], paddingBottomRight: phone ? [28, sheetPx('peek') + 24] : [70, 80] });
+  return new Promise(r => setTimeout(r, 320));   // a moment for the map to draw
+}
+const passBackEl = $('#passBack');
+function setPassBack(on) { passBackEl.hidden = !on; }
+passBackEl.addEventListener('click', () => { if (!guardEdit(passbook.back)) passbook.back(); });
+
 /* ---------- finishing the trip (js/passport.js) ---------- */
 const finMe = () => (bills.hasNames() ? bills.meIdx() : null);
 const finWaiting = () => !viewOnly && (passport.fin() ? !passport.stamped(finMe()) : todayInfo().state === 'after' && places.some(p => p.day));
@@ -1548,9 +1569,9 @@ function finCtx() {
     photos: seen.filter(p => photos.url(p.id, p.photoAt)).sort((a, b) => b.fav - a.fav).slice(0, 6).map(p => ({ id: p.id, name: shortName(p.name), url: photos.url(p.id, p.photoAt) })),
     together: together >= 1 ? baht(together) : '', own: own >= .005 ? 'RM ' + own.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '' };
 }
-function openPassport() {
-  if (guardEdit(openPassport)) return;
-  passport.replay(false); draft = null; setMode('browse'); view = { kind: 'passport' }; navMap(); renderPanel(); setSheet('full'); $('#pbody').scrollTop = 0;
+function openPassport(from) {
+  if (guardEdit(() => openPassport(from))) return;
+  passport.replay(false); draft = null; setMode('browse'); view = { kind: 'passport', from: from === 'book' ? 'book' : '' }; navMap(); renderPanel(); setSheet('full'); $('#pbody').scrollTop = 0;
 }
 // How far you went: each day from where you stayed, round the stops you ticked off and back; by road where the router answers within a few seconds, else a straight-line guess.
 async function tripKm(days) {
@@ -1576,7 +1597,7 @@ async function finishTrip(btn) {
     $('#toast').hidden = true;   // an Undo left from before would change places behind the saved page
     if (!ok) toast('Couldn’t save that. Is this browser’s storage full?');
   } finally { finishing = false; }
-  openPassport();
+  openPassport(view.from);
 }
 // Clicks on the finish card, the stamp screen and the trip page.
 function onFinClick(t) {
@@ -2645,6 +2666,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (view.kind === 'sync' && spend.onClick(t, spendCtx())) return;
   if (view.kind === 'money' && (money.onClick(t, moneyCtx()) || bills.onClick(t, billsCtx()))) return;
   if (onFinClick(t)) return;
+  if (t.closest('[data-book]')) { passbook.open(); return; }
   const lts = t.closest('[data-lite-set]');
   if (lts) { try { if (lts.dataset.liteSet === 'auto') localStorage.removeItem('cm-trip-map-lite'); else localStorage.setItem('cm-trip-map-lite', lts.dataset.liteSet); } catch {} toast('Reloading…'); setTimeout(() => location.reload(), 250); return; }
   const ths = t.closest('[data-theme-set]');
@@ -2655,7 +2677,6 @@ document.querySelector('.panel').addEventListener('click', e => {
     const act = trp.dataset.trip;
     if (act === 'essentials') openEssentials();
     else if (act === 'sync') { openSync(); setSheet('full'); }
-    else if (act === 'finish') openPassport();
     else if (act === 'export') exportPins();
     else if (act === 'import') $('#importFile').click();
     return;
@@ -2773,6 +2794,7 @@ document.querySelector('.panel').addEventListener('click', e => {
   if (ed) { const p = places.find(x => x.id === ed.dataset.edit); if (p) { openEditor({ ...p }); if (isRough(p)) flyVis([p.lat, p.lng], ROUGH_ZOOM, { duration: .6 }); } return; }
   const o = t.closest('[data-open]');
   if (o) { openDetail(o.dataset.open, true); return; }
+  if (view.from === 'book' && t.closest('#phead [data-back]')) { passbook.back(); return; }
   if (t.closest('[data-back]')) { if (!t.closest('.form') && guardEdit(closeEditor)) return; editSnap = null; closeEditor(); return; }
   if (t.closest('[data-loc]')) { applyLoc(); return; }
   if (t.closest('[data-adopt]') && view.kind === 'preview') {
